@@ -156,8 +156,9 @@ async function sendToPrinter(
         margins: { marginType: 'none' },
         landscape: false,
         scaleFactor: 100,
-        pageSize: pageSize as Electron.WebContentsPrintOptions['pageSize'],
-        usePrinterDefaultPageSize: false
+        // Electron rejects print jobs that combine `pageSize` with `usePrinterDefaultPageSize`,
+        // so only the explicit sheet size is passed here (custom sizes are in microns).
+        pageSize: pageSize as Electron.WebContentsPrintOptions['pageSize']
       },
       (success, failureReason) => {
         resolve({ success, reason: failureReason })
