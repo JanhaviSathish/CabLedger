@@ -1,0 +1,224 @@
+import Database from 'better-sqlite3'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'fs'
+import { join } from 'path'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { APP_VERSION } from '@shared/defaults'
+import { nowStamp, todayISO } from '@shared/date'
+import type {
+  AppInfo,
+  AppSettings,
+  BackupResult,
+  BillCreateInput,
+  CalibrationPrintRequest,
+  ClientInput,
+  DocumentPrintRequest,
+  PrinterProfileInput,
+  PrintRequest,
+  RateInput,
+  Result,
+  TemplateLayout,
+  TripInput
+} from '@shared/types'
+import type { DB } from './db'
+import { registerPrintHandlers } from './print'
+import { logAudit } from './services/audit'
+import { cancelBill, createBill, getBillDetail, listBills } from './services/bills'
+import { buildClientLines, getClient, listClients, saveClient, setClientActive } from './services/clients'
+import { getPayment, getOpenBills, listPayments, recordPayment, voidPayment } from './services/payments'
+import { listRates, deleteRate, saveRate } from './services/rates'
+import { getDashboard, getReports, getStatement } from './services/reports'
+import {
+  deleteProfile,
+  getBillSequences,
+  getBootstrap,
+  getProfile,
+  getProfiles,
+  getSettings,
+  getTemplate,
+  listCabTypes,
+  listTripTypes,
+  resetTemplate,
+  saveCabType,
+  saveProfile,
+  saveSettings,
+  saveTemplate,
+  saveTripType,
+  setBillSequence,
+  setDefaultProfile
+} from './services/settings'
+import { deleteTrip, getTrip, listTrips, saveTrip } from './services/trips'
+
+export interface IpcContext {
+  db: DB
+  dataDir: string
+  dbPath: string
+  backupsDir: string
+  pdfDir: string
+}
+
+function handle<T>(channel: string, fn: (...args: any[]) => T | Promise<T>): void {
+  ipcMain.handle(channel, async (_event, ...args): Promise<Result<Awaited<T>>> => {
+    try {
+      return { ok: true, data: await fn(...args) }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+}
+
+export function registerIpcHandlers(ctx: IpcContext): void {
+  const { db, dataDir, dbPath, backupsDir, pdfDir } = ctx
+
+  // --- App & dashboard ---------------------------------------------------------
+  handle('app:bootstrap', () => getBootstrap(db, dataDir))
+  handle('app:dashboard', () => getDashboard(db))
+  handle('app:info', (): AppInfo => ({ version: APP_VERSION, dataPath: dataDir, platform: process.platform }))
+
+  // --- Clients -----------------------------------------------------------------
+  handle('clients:list', (includeInactive: boolean) => listClients(db, Boolean(includeInactive)))
+  handle('clients:get', (id: number) => getClient(db, id))
+  handle('clients:save', (input: ClientInput) => saveClient(db, input))
+  handle('clients:setActive', (id: number, active: boolean) => setClientActive(db, id, Boolean(active)))
+  handle('clients:suggestLines', (id: number) => buildClientLines(getClient(db, id)))
+
+  // --- Rates, cab types & trip types ------------------------------------------
+  handle('rates:list', (filter: { clientId?: number | null } = {}) => listRates(db, filter ?? {}))
+  handle('rates:save', (input: RateInput) => saveRate(db, input))
+  handle('rates:delete', (id: number) => {
+    deleteRate(db, id)
+    return null
+  })
+  handle('cabTypes:save', (input: { id?: number; name: string; notes?: string; active?: boolean }) => saveCabType(db, input))
+  handle('tripTypes:save', (input: { id?: number; name: string; active?: boolean }) => saveTripType(db, input))
+
+  // --- Trips -------------------------------------------------------------------
+  handle('trips:list', (filter = {}) => listTrips(db, filter ?? {}))
+  handle('trips:get', (id: number) => getTrip(db, id))
+  handle('trips:save', (input: TripInput) => saveTrip(db, input))
+  handle('trips:delete', (id: number) => {
+    deleteTrip(db, id)
+    return null
+  })
+
+  // --- Bills -------------------------------------------------------------------
+  handle('bills:list', (filter = {}) => listBills(db, filter ?? {}))
+  handle('bills:get', (id: number) => getBillDetail(db, id))
+  handle('bills:create', (input: BillCreateInput) => createBill(db, input))
+  handle('bills:cancel', (id: number, reason: string) => cancelBill(db, id, reason))
+
+  // --- Payments & statements ---------------------------------------------------
+  handle('payments:list', (filter = {}) => listPayments(db, filter ?? {}))
+  handle('payments:openBills', (clientId: number) => getOpenBills(db, clientId))
+  handle('payments:record', (input: Parameters<typeof recordPayment>[1]) => recordPayment(db, input))
+  handle('payments:void', (id: number, reason: string) => voidPayment(db, id, reason))
+  handle('payments:get', (id: number) => getPayment(db, id))
+  handle('statements:get', (input: { clientId: number; from: string; to: string }) => getStatement(db, input.clientId, input.from, input.to))
+  handle('reports:get', (input: { from: string; to: string }) => getReports(db, input.from, input.to))
+
+  // --- Settings, template & printer profiles ----------------------------------
+  handle('settings:save', (input: AppSettings) => saveSettings(db, input))
+  handle('settings:sequences', () => getBillSequences(db))
+  handle('settings:setSequence', (fy: string, nextSeq: number) => setBillSequence(db, fy, nextSeq))
+  handle('template:get', () => getTemplate(db))
+  handle('template:save', (layout: TemplateLayout) => saveTemplate(db, layout))
+  handle('template:reset', () => resetTemplate(db))
+  handle('profiles:save', (input: PrinterProfileInput) => saveProfile(db, input))
+  handle('profiles:delete', (id: number) => {
+    deleteProfile(db, id)
+    return null
+  })
+  handle('profiles:setDefault', (id: number) => {
+    setDefaultProfile(db, id)
+    return null
+  })
+
+  // --- Backup & restore --------------------------------------------------------
+  handle('backup:now', async (): Promise<BackupResult> => {
+    const owner = BrowserWindow.getAllWindows().find((w) => w.isVisible())
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
+    const docs = app.getPath('documents')
+    const options = {
+      title: 'Save CabLedger backup',
+      defaultPath: join(docs, 'CabLedger Backups', `CabLedger-backup-${stamp}.db`),
+      filters: [{ name: 'CabLedger backup', extensions: ['db'] }]
+    }
+    const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) throw new Error('Backup cancelled')
+    mkdirSync(join(result.filePath, '..'), { recursive: true })
+    await db.backup(result.filePath)
+    const createdAt = nowStamp()
+    logAudit(db, 'backup.created', 'backup', null, `Manual backup saved to ${result.filePath}`)
+    return { path: result.filePath, createdAt }
+  })
+
+  handle('backup:restore', async (): Promise<{ restored: boolean; path?: string }> => {
+    const owner = BrowserWindow.getAllWindows().find((w) => w.isVisible())
+    const options = {
+      title: 'Choose a CabLedger backup to restore',
+      properties: ['openFile' as const],
+      filters: [{ name: 'CabLedger backup', extensions: ['db', 'sqlite', 'backup'] }]
+    }
+    const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+    if (picked.canceled || picked.filePaths.length === 0) return { restored: false }
+    const source = picked.filePaths[0]
+    // Validate before touching the live database.
+    let validError: string | null = null
+    try {
+      const probe = new Database(source, { readonly: true, fileMustExist: true })
+      const integrity = probe.pragma('integrity_check', { simple: true })
+      const tables = (probe.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name)
+      probe.close()
+      if (integrity !== 'ok') validError = 'The selected file failed the database integrity check.'
+      else if (!['clients', 'bills', 'trips', 'settings', 'payments'].every((t) => tables.includes(t))) {
+        validError = 'The selected file is not a CabLedger backup.'
+      }
+    } catch {
+      validError = 'The selected file could not be read as a CabLedger backup.'
+    }
+    if (validError) throw new Error(validError)
+
+    if (!existsSync(backupsDir)) mkdirSync(backupsDir, { recursive: true })
+    const safety = join(backupsDir, `pre-restore-${new Date().toISOString().replace(/[:.]/g, '-')}.db`)
+    await db.backup(safety)
+    db.close()
+    copyFileSync(source, dbPath)
+    for (const suffix of ['-wal', '-shm']) {
+      if (existsSync(dbPath + suffix)) rmSync(dbPath + suffix, { force: true })
+    }
+    setTimeout(() => {
+      app.relaunch()
+      app.exit(0)
+    }, 600)
+    return { restored: true, path: source }
+  })
+
+  handle('backup:openFolder', async () => {
+    await shell.openPath(dataDir)
+    return null
+  })
+
+  // --- Printing ----------------------------------------------------------------
+  registerPrintHandlers({ db, pdfDir })
+  ipcMain.handle('print:profiles', () => ({ ok: true, data: getProfiles(db) }))
+  ipcMain.handle('print:defaultProfile', () => ({ ok: true, data: getProfile(db, null) }))
+  ipcMain.handle('print:request', (_event, req: PrintRequest | DocumentPrintRequest | CalibrationPrintRequest) => ({ ok: true, data: req }))
+}
+
+/** Daily automatic backup into the app's backups folder, keeping the latest 14 daily copies. */
+export async function runAutomaticBackup(db: DB, backupsDir: string): Promise<string | null> {
+  const settings = getSettings(db)
+  if (!settings.autoBackup) return null
+  if (!existsSync(backupsDir)) mkdirSync(backupsDir, { recursive: true })
+  const dest = join(backupsDir, `cab-ledger-${todayISO()}.db`)
+  if (!existsSync(dest)) {
+    await db.backup(dest)
+  }
+  const files = readdirSync(backupsDir)
+    .filter((f) => /^cab-ledger-\d{4}-\d{2}-\d{2}\.db$/.test(f))
+    .map((f) => ({ f, t: statSync(join(backupsDir, f)).mtimeMs }))
+    .sort((a, b) => b.t - a.t)
+  for (const old of files.slice(14)) {
+    rmSync(join(backupsDir, old.f), { force: true })
+  }
+  return dest
+}
