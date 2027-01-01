@@ -1,6 +1,12 @@
-import { existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
-import { app, BrowserWindow, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
+import {
+  defaultPaths,
+  ensureDataDirs,
+  findPortableRoot,
+  resolveDataLocation,
+  writeLocationConfig
+} from './data-location'
 import { openDatabase, type DB } from './db'
 import { registerIpcHandlers, runAutomaticBackup } from './ipc'
 
@@ -124,18 +130,52 @@ app.on('second-instance', () => {
 
 app.whenReady().then(async () => {
   // CABLEDGER_USER_DATA lets a developer or test run use an isolated copy of the data folder.
-  const userData = process.env.CABLEDGER_USER_DATA || join(app.getPath('appData'), 'CabLedger')
+  const envUserData = process.env.CABLEDGER_USER_DATA
+  const userData = envUserData || join(app.getPath('appData'), 'CabLedger')
   app.setPath('userData', userData)
-  const dataDir = join(userData, 'data')
-  const backupsDir = join(userData, 'backups')
-  const pdfDir = join(userData, 'pdfs')
-  const dbPath = join(dataDir, 'cabledger.db')
-  for (const dir of [userData, dataDir, backupsDir, pdfDir]) {
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+
+  const portableRoot = envUserData
+    ? null
+    : findPortableRoot({ packaged: app.isPackaged, execPath: process.execPath, appImage: process.env.APPIMAGE ?? null })
+  const resolvePaths = () =>
+    resolveDataLocation({
+      userData,
+      envDataDir: envUserData ? null : process.env.CABLEDGER_DATA_DIR,
+      envOverride: Boolean(envUserData),
+      portableRoot
+    })
+
+  let resolved = resolvePaths()
+  while (resolved.status === 'missing') {
+    const missing = resolved.missing
+    const choice = dialog.showMessageBoxSync({
+      type: 'warning',
+      title: 'CabLedger records folder not found',
+      message: 'Your CabLedger records folder could not be found.',
+      detail: `${missing}\n\nIf your records are on a pen drive or external disk, connect it and choose Retry. Otherwise you can start using the default folder on this computer.`,
+      buttons: ['Retry', 'Use default folder on this computer', 'Quit'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true
+    })
+    if (choice === 0) {
+      resolved = resolvePaths()
+    } else if (choice === 1) {
+      writeLocationConfig(userData, null)
+      resolved = { status: 'ok', paths: defaultPaths(userData) }
+    } else {
+      app.quit()
+      return
+    }
   }
+  if (resolved.status !== 'ok') return
+
+  const paths = resolved.paths
+  const { dataDir, dbPath, backupsDir, pdfDir } = paths
+  ensureDataDirs(paths)
 
   db = openDatabase(dbPath)
-  registerIpcHandlers({ db, dataDir, dbPath, backupsDir, pdfDir })
+  registerIpcHandlers({ db, dataDir, dbPath, backupsDir, pdfDir, userData, dataMode: paths.mode })
   buildMenu()
   mainWindow = createWindow()
 

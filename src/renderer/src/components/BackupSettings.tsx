@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { DatabaseBackup, FolderOpen, HardDriveDownload, RefreshCw, ShieldAlert, UploadCloud } from 'lucide-react'
+import { DatabaseBackup, FolderOpen, HardDriveDownload, Laptop, RefreshCw, ShieldAlert, UploadCloud } from 'lucide-react'
 import { formatDateTime } from '@shared/date'
 import { api, errMessage, unwrap } from '../lib/api'
 import { useApp } from '../context/AppContext'
+import { DataFolderModal } from './DataFolderModal'
 
 type Busy = 'backup' | 'restore' | 'folder' | null
 
@@ -12,6 +13,7 @@ export function BackupSettings() {
   const [lastBackup, setLastBackup] = useState<{ path: string; createdAt: string } | null>(null)
   const [restoring, setRestoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [folderModal, setFolderModal] = useState(false)
 
   async function backupNow() {
     setError(null)
@@ -85,8 +87,9 @@ export function BackupSettings() {
     <div className="settings-section">
       <h2>Backup &amp; data</h2>
       <div className="section-sub">
-        Everything lives on this computer — no account, no internet connection. Take a backup before replacing the computer or after a busy
-        billing month, and keep a copy on a pen drive or cloud folder you control.
+        Everything is stored locally — no account, no internet connection. Keep your records folder on a pen drive or shared folder, or take
+        a backup file, to use the same records on another computer (Windows, macOS or Linux). Take a backup before replacing the computer or
+        after a busy billing month.
       </div>
 
       {error && (
@@ -121,6 +124,55 @@ export function BackupSettings() {
       </div>
 
       <div className="card">
+        <div className="card-head">
+          <div>
+            <h2>Use the same records on another computer</h2>
+            <div className="sub">Works across Windows, macOS and Linux — pick whichever way suits you</div>
+          </div>
+          <Laptop size={16} style={{ color: 'var(--muted)' }} />
+        </div>
+        <div className="card-body">
+          <div className="info-list" style={{ marginBottom: 14 }}>
+            <div className="info-row" style={{ alignItems: 'flex-start' }}>
+              <span className="k">Option 1 · Portable folder</span>
+              <span className="v small" style={{ lineHeight: 1.6, textAlign: 'left' }}>
+                Keep your records folder on a pen drive, external disk or shared folder. Click <strong>Change records folder…</strong>{' '}
+                below and pick a folder there. On the other computer install CabLedger and pick the same folder from this page — all
+                clients, trips, bills, payments, expenses and settings appear straight away. No export or import needed.
+              </span>
+            </div>
+            <div className="info-row" style={{ alignItems: 'flex-start' }}>
+              <span className="k">Option 2 · Backup file</span>
+              <span className="v small" style={{ lineHeight: 1.6, textAlign: 'left' }}>
+                For a one-time move: <strong>Back up now…</strong> below, copy the single <span className="mono">.db</span> file to the
+                other computer, then use <strong>Restore from backup…</strong> there. The file is identical on every OS.
+              </span>
+            </div>
+          </div>
+          <div className="calibration-note mb-12">
+            <div className="xsmall bold muted" style={{ letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 4 }}>
+              Records folder on this computer
+            </div>
+            <div className="mono small" style={{ wordBreak: 'break-all' }}>
+              {boot.dataPath}
+            </div>
+          </div>
+          <div className="row wrap">
+            <button type="button" className="btn btn-primary" onClick={() => setFolderModal(true)} disabled={busy !== null}>
+              <FolderOpen /> Change records folder…
+            </button>
+          </div>
+          <div className="hint" style={{ marginTop: 10 }}>
+            Use the records folder on one computer at a time — close CabLedger before unplugging the drive or opening the folder on
+            another computer. If a folder named <span className="mono">CabLedger-data</span> sits next to the app, it is used
+            automatically (portable mode — Windows zip, Linux AppImage or macOS zip).
+          </div>
+        </div>
+      </div>
+
+      {folderModal && <DataFolderModal onClose={() => setFolderModal(false)} />}
+
+      <div className="card mt-16">
         <div className="card-head">
           <div>
             <h2>Manual backup</h2>
@@ -201,12 +253,12 @@ export function BackupSettings() {
             <div className="info-row">
               <span className="k">Ledger database</span>
               <span className="v mono xsmall" style={{ wordBreak: 'break-all' }}>
-                data/cabledger.db
+                cabledger.db — in the records folder, plus a backups folder beside it when you use a shared/portable folder
               </span>
             </div>
             <div className="info-row">
               <span className="k">Daily automatic backups</span>
-              <span className="v mono xsmall">backups/</span>
+              <span className="v mono xsmall">backups/cab-ledger-YYYY-MM-DD.db</span>
             </div>
             <div className="info-row">
               <span className="k">Safety copies before restore</span>
@@ -214,7 +266,7 @@ export function BackupSettings() {
             </div>
             <div className="info-row">
               <span className="k">Saved PDFs</span>
-              <span className="v small">Wherever you choose in the save dialog (it starts in data/../pdfs)</span>
+              <span className="v small">Wherever you choose in the save dialog (it suggests a pdfs folder)</span>
             </div>
           </div>
         </div>

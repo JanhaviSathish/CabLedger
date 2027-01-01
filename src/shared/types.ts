@@ -880,6 +880,38 @@ export interface BackupResult {
   createdAt: string
 }
 
+export interface DataLocationInfo {
+  dataDir: string
+  defaultDataDir: string
+  mode: 'default' | 'custom' | 'portable'
+  isCustom: boolean
+  isPortable: boolean
+}
+
+export interface LedgerFolderCounts {
+  clients: number
+  bills: number
+  payments: number
+  trips: number
+  expenses: number
+}
+
+export interface LedgerFolderInspect {
+  folder: string
+  hasDatabase: boolean
+  valid: boolean
+  error: string | null
+  counts: LedgerFolderCounts | null
+}
+
+export type DataFolderPick = { canceled: true } | ({ canceled: false } & LedgerFolderInspect)
+
+export type DataFolderApplyMode = 'use' | 'copy'
+
+export interface DataFolderApplyResult {
+  restarting: boolean
+}
+
 export interface PrintJobResult {
   action: 'pdf' | 'print'
   path?: string

@@ -11,6 +11,10 @@ import type {
   Client,
   ClientInput,
   DashboardData,
+  DataFolderApplyMode,
+  DataFolderApplyResult,
+  DataFolderPick,
+  DataLocationInfo,
   DocumentPrintRequest,
   Driver,
   DriverAdvance,
@@ -149,6 +153,12 @@ export interface CabApi {
     now(): R<BackupResult>
     restore(): R<{ restored: boolean; path?: string }>
     openFolder(): R<null>
+  }
+  data: {
+    info(): R<DataLocationInfo>
+    chooseFolder(): R<DataFolderPick>
+    applyFolder(folder: string, mode: DataFolderApplyMode): R<DataFolderApplyResult>
+    useDefault(): R<DataFolderApplyResult>
   }
   print: {
     bill(req: PrintRequest): R<PrintJobResult>

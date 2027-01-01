@@ -42,7 +42,7 @@ npm run dist:linux   # Linux AppImage and .deb
 
 The GitHub Actions workflow in `.github/workflows/build.yml` runs the tests, builds installers for all three platforms, and publishes them to a permanent **GitHub Release** whenever a version tag (`v*`) is pushed or the workflow is started manually from the Actions tab. Download the installers from the repository's **Releases** page — they do not expire:
 
-- **Windows:** run `CabLedger-<version>-win-x64.exe` (NSIS installer).
+- **Windows:** run `CabLedger-<version>-win-x64.exe` (NSIS installer), or unzip `CabLedger-<version>-win-x64.zip` and run `CabLedger.exe` for a portable copy.
 - **macOS (Apple Silicon):** open `CabLedger-<version>-mac-arm64.dmg` and drag the app to Applications. The build is unsigned, so on first launch right-click → Open.
 - **Linux (x64):** install `CabLedger-<version>-linux-amd64.deb` with `sudo apt install ./CabLedger-<version>-linux-amd64.deb` (Debian/Ubuntu), or run the `CabLedger-<version>-linux-x86_64.AppImage` on other distributions.
 
@@ -79,10 +79,21 @@ All money is handled as integer paise, kilometres as hundredths of a km, and tim
 
 ## Data and backups
 
-- Everything is stored locally in one SQLite database; the app works with no internet connection.
-- A daily automatic backup (when enabled) is kept in the `backups` folder inside the data folder, keeping the latest 14 days.
-- **Settings → Backup & data** lets you save a manual backup anywhere, open the data folder, and restore from a backup file. Restore validates the file first, saves a safety copy of the current database, and restarts the app.
-- To move to another computer, install CabLedger there from the **Releases** page and restore your latest backup file (Settings → Backup & data → Restore from backup). The database is not inside the installer, and there is no sync between computers — restoring overwrites the other machine's data.
+- Everything is stored locally in one SQLite database (`cabledger.db`); the app works with no internet connection. The database format is identical on Windows, macOS and Linux, so the same records work on every OS.
+- A daily automatic backup (when enabled) is kept in the `backups` folder in the data folder, keeping the latest 14 days.
+- **Settings → Backup & data** lets you save a manual backup anywhere, open the data folder, restore from a backup file, and change the records folder. Restore validates the file first, saves a safety copy of the current database, and restarts the app.
+
+### Moving records to another computer
+
+You can move your records to another Windows, macOS or Linux computer in two ways:
+
+1. **Portable / shared records folder (easiest when switching often).** Put a folder on a pen drive, external disk or shared network folder. On this computer open **Settings → Backup & data → Change records folder…** and pick or create that folder — if it is empty, CabLedger copies all current records into it. Install CabLedger on the other computer, open the same page and pick the same folder; it detects `cabledger.db` there and shows all clients, trips, bills, payments, expenses, settings and print templates immediately. The app data folder stays separate; switching never deletes records and you can go back to the default folder at any time.
+   - Use the folder on **one computer at a time**, and close CabLedger before unplugging the drive. Do not keep the live folder in a cloud-synced folder while two computers use it at once (sync conflicts can corrupt the file); use it for backup copies instead.
+   - **Portable mode:** if a folder named `CabLedger-data` sits next to the app (Windows zip copy, the `.AppImage` on Linux, or beside `CabLedger.app` from the macOS zip), CabLedger uses it automatically without any setting. Put the app and `CabLedger-data` in the same folder on a pen drive and run it on any of the three operating systems as needed.
+   - If the chosen folder is unavailable at startup (e.g. the pen drive is unplugged), the app asks you to reconnect it, use the default folder or quit.
+2. **Backup file (best for a one-time move).** On the old computer use **Back up now…** (or copy `cabledger.db` from the data folder); on the new computer install CabLedger and use **Restore from backup…**. Restoring replaces the new computer's data, so restore before entering anything there.
+
+Older data is upgraded automatically when opened by a newer version of the app (schema migrations are additive); keep both computers on the same CabLedger version when possible.
 
 ## Project structure
 

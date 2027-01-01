@@ -104,6 +104,12 @@ const api: CabApi = {
     restore: () => invoke('backup:restore'),
     openFolder: () => invoke('backup:openFolder')
   },
+  data: {
+    info: () => invoke('data:info'),
+    chooseFolder: () => invoke('data:chooseFolder'),
+    applyFolder: (folder, mode) => invoke('data:applyFolder', folder, mode),
+    useDefault: () => invoke('data:useDefault')
+  },
   print: {
     bill: (req) => invoke('print:bill', req),
     statement: (req) => invoke('print:statement', req),

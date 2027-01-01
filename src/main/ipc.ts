@@ -1,6 +1,5 @@
-import Database from 'better-sqlite3'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'fs'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { APP_VERSION } from '@shared/defaults'
 import { nowStamp, todayISO } from '@shared/date'
@@ -11,6 +10,10 @@ import type {
   BillCreateInput,
   CalibrationPrintRequest,
   ClientInput,
+  DataFolderApplyMode,
+  DataFolderApplyResult,
+  DataFolderPick,
+  DataLocationInfo,
   DocumentPrintRequest,
   DriverAdvanceInput,
   DriverInput,
@@ -26,6 +29,14 @@ import type {
   TemplateLayout,
   TripInput
 } from '@shared/types'
+import {
+  ensureDataDirs,
+  folderPaths,
+  inspectDataFolder,
+  validateLedgerFile,
+  writeLocationConfig,
+  type DataMode
+} from './data-location'
 import type { DB } from './db'
 import { registerPrintHandlers } from './print'
 import { logAudit } from './services/audit'
@@ -86,6 +97,9 @@ export interface IpcContext {
   dbPath: string
   backupsDir: string
   pdfDir: string
+  /** Per-OS app-data folder where Electron keeps its own files and location.json lives. */
+  userData: string
+  dataMode: DataMode
 }
 
 function handle<T>(channel: string, fn: (...args: any[]) => T | Promise<T>): void {
@@ -99,7 +113,20 @@ function handle<T>(channel: string, fn: (...args: any[]) => T | Promise<T>): voi
 }
 
 export function registerIpcHandlers(ctx: IpcContext): void {
-  const { db, dataDir, dbPath, backupsDir, pdfDir } = ctx
+  const { db, dataDir, dbPath, backupsDir, pdfDir, userData, dataMode } = ctx
+
+  function restartApp(): void {
+    setTimeout(() => {
+      try {
+        db.pragma('wal_checkpoint(TRUNCATE)')
+        db.close()
+      } catch (err) {
+        console.error('Error closing database before restart:', err)
+      }
+      app.relaunch()
+      app.exit(0)
+    }, 700)
+  }
 
   // --- App & dashboard ---------------------------------------------------------
   handle('app:bootstrap', () => getBootstrap(db, dataDir))
@@ -229,19 +256,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     if (picked.canceled || picked.filePaths.length === 0) return { restored: false }
     const source = picked.filePaths[0]
     // Validate before touching the live database.
-    let validError: string | null = null
-    try {
-      const probe = new Database(source, { readonly: true, fileMustExist: true })
-      const integrity = probe.pragma('integrity_check', { simple: true })
-      const tables = (probe.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name)
-      probe.close()
-      if (integrity !== 'ok') validError = 'The selected file failed the database integrity check.'
-      else if (!['clients', 'bills', 'trips', 'settings', 'payments'].every((t) => tables.includes(t))) {
-        validError = 'The selected file is not a CabLedger backup.'
-      }
-    } catch {
-      validError = 'The selected file could not be read as a CabLedger backup.'
-    }
+    const validError = validateLedgerFile(source)
     if (validError) throw new Error(validError)
 
     if (!existsSync(backupsDir)) mkdirSync(backupsDir, { recursive: true })
@@ -262,6 +277,66 @@ export function registerIpcHandlers(ctx: IpcContext): void {
   handle('backup:openFolder', async () => {
     await shell.openPath(dataDir)
     return null
+  })
+
+  // --- Records folder: portable / shared data between computers -----------------
+  handle('data:info', (): DataLocationInfo => ({
+    dataDir,
+    defaultDataDir: join(userData, 'data'),
+    mode: dataMode,
+    isCustom: dataMode !== 'default',
+    isPortable: dataMode === 'portable'
+  }))
+
+  handle('data:chooseFolder', async (): Promise<DataFolderPick> => {
+    const owner = BrowserWindow.getAllWindows().find((w) => w.isVisible())
+    const options = {
+      title: 'Choose a folder for CabLedger records',
+      buttonLabel: 'Use this folder',
+      properties: ['openDirectory' as const, 'createDirectory' as const]
+    }
+    const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+    if (picked.canceled || picked.filePaths.length === 0) return { canceled: true }
+    return { canceled: false, ...inspectDataFolder(picked.filePaths[0]) }
+  })
+
+  handle('data:applyFolder', async (folder: string, mode: DataFolderApplyMode): Promise<DataFolderApplyResult> => {
+    const target = resolve(folder)
+    if (target === resolve(dataDir)) throw new Error('CabLedger is already using this folder.')
+    if (target === resolve(userData)) throw new Error('Choose a separate folder for your records, not the CabLedger app-data folder.')
+    if (mode !== 'use' && mode !== 'copy') throw new Error('Unknown data folder action.')
+    const targetDb = join(target, 'cabledger.db')
+    if (mode === 'use') {
+      const problem = validateLedgerFile(targetDb)
+      if (problem) throw new Error(problem)
+    } else {
+      if (existsSync(targetDb)) {
+        throw new Error('This folder already has a CabLedger ledger. Use the records in this folder, or choose an empty folder.')
+      }
+      mkdirSync(target, { recursive: true })
+      // db.backup writes a consistent snapshot even while the ledger is open.
+      await db.backup(targetDb)
+    }
+    ensureDataDirs(folderPaths(target, 'custom'))
+    writeLocationConfig(userData, target)
+    restartApp()
+    return { restarting: true }
+  })
+
+  handle('data:useDefault', async (): Promise<DataFolderApplyResult> => {
+    if (process.env.CABLEDGER_DATA_DIR) {
+      throw new Error('The records folder is fixed by the CABLEDGER_DATA_DIR setting. Remove that setting to go back to the default folder.')
+    }
+    if (dataMode === 'portable') {
+      throw new Error(
+        'This copy of CabLedger uses the CabLedger-data folder next to the app. Rename or remove that folder to use the default folder.'
+      )
+    }
+    if (dataMode !== 'custom') throw new Error('CabLedger is already using the default folder.')
+    if (resolve(join(userData, 'data')) === resolve(dataDir)) throw new Error('CabLedger is already using the default folder.')
+    writeLocationConfig(userData, null)
+    restartApp()
+    return { restarting: true }
   })
 
   // --- Printing ----------------------------------------------------------------

@@ -21,6 +21,7 @@ mac:
 win:
   target:
     - nsis
+    - zip
   artifactName: ${productName}-${version}-win-${arch}.${ext}
 nsis:
   oneClick: false
