@@ -44,6 +44,7 @@ import {
   listExpenseCategories,
   listExpenses,
   listRecurringTemplates,
+  listVehicleNumbers,
   markExpensePaid,
   recordDriverAdvance,
   releaseAdvanceFromExpense,
@@ -160,6 +161,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
   handle('expenses:summary', (filter: { from: string; to: string; categoryId?: number | null; carNo?: string }) => getExpenseSummary(db, filter))
   handle('expenseCategories:list', () => listExpenseCategories(db, true))
   handle('expenseCategories:save', (input: ExpenseCategoryInput) => saveExpenseCategory(db, input))
+  handle('expenses:vehicles', () => listVehicleNumbers(db))
   handle('recurring:list', () => listRecurringTemplates(db))
   handle('recurring:save', (input: RecurringTemplateInput) => saveRecurringTemplate(db, input))
   handle('recurring:skip', (id: number) => skipRecurringTemplate(db, id))

@@ -107,6 +107,7 @@ export interface CabApi {
     summary(filter: { from: string; to: string; categoryId?: number | null; carNo?: string }): R<ExpenseSummary>
     categories(): R<ExpenseCategory[]>
     saveCategory(input: ExpenseCategoryInput): R<ExpenseCategory>
+    vehicles(): R<string[]>
   }
   recurring: {
     list(): R<RecurringTemplate[]>

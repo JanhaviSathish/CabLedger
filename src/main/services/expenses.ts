@@ -436,6 +436,22 @@ export function getExpense(db: DB, id: number): Expense {
   return mapExpense(row, todayISO())
 }
 
+/** Every vehicle number the app has seen — trips, expenses and recurring templates — for the vehicle drop-down. */
+export function listVehicleNumbers(db: DB): string[] {
+  const rows = db
+    .prepare(
+      `SELECT car_no FROM (
+         SELECT UPPER(TRIM(car_no)) AS car_no FROM trips WHERE TRIM(car_no) != ''
+         UNION
+         SELECT UPPER(TRIM(car_no)) AS car_no FROM expenses WHERE TRIM(car_no) != ''
+         UNION
+         SELECT UPPER(TRIM(car_no)) AS car_no FROM recurring_templates WHERE TRIM(car_no) != ''
+       ) ORDER BY car_no`
+    )
+    .all() as { car_no: string }[]
+  return rows.map((r) => r.car_no)
+}
+
 export function getExpenseSummary(db: DB, filter: { from: string; to: string; categoryId?: number | null; carNo?: string }): ExpenseSummary {
   if (!isISODate(filter.from) || !isISODate(filter.to)) throw new Error('Summary dates are invalid')
   if (filter.from > filter.to) throw new Error('Summary start date must be before the end date')

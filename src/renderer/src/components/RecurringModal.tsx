@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { expenseCategoryKind } from '@shared/categories'
 import type { Driver, ExpenseCategory, RecurringFrequency, RecurringTemplate, RecurringTemplateInput } from '@shared/types'
 import { api, errMessage, unwrap } from '../lib/api'
 import { useApp } from '../context/AppContext'
@@ -36,7 +37,9 @@ export function RecurringModal({
   const [name, setName] = useState(template?.name ?? '')
   const [categoryId, setCategoryId] = useState<number>(template?.categoryId ?? firstActiveCategory)
   const [amountPaise, setAmountPaise] = useState<number | null>(template && template.amountPaise > 0 ? template.amountPaise : null)
-  const [carNo, setCarNo] = useState(template?.carNo ?? '')
+  const initialCarNo = template?.carNo ?? ''
+  const [carNo, setCarNo] = useState(initialCarNo)
+  const [carOther, setCarOther] = useState(() => Boolean(initialCarNo && !carSuggestions.includes(initialCarNo)))
   const [driverId, setDriverId] = useState<number | null>(template?.driverId ?? null)
   const [payee, setPayee] = useState(template?.payee ?? '')
   const [notes, setNotes] = useState(template?.notes ?? '')
@@ -47,12 +50,33 @@ export function RecurringModal({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const categoryOptions = categories.filter((c) => c.active || c.id === categoryId)
+  const selectedCategory = categories.find((c) => c.id === categoryId)
+  const kind = expenseCategoryKind(selectedCategory?.name ?? '')
+  const showCar = kind !== 'driver'
+  const showDriver = kind !== 'vehicle'
+
+  useEffect(() => {
+    if (!carOther && carNo && !carSuggestions.includes(carNo)) setCarOther(true)
+  }, [carOther, carNo, carSuggestions])
+
+  function handleCategoryChange(nextId: number) {
+    setCategoryId(nextId)
+    setError(null)
+    const nextKind = expenseCategoryKind(categories.find((c) => c.id === nextId)?.name ?? '')
+    if (nextKind === 'driver') {
+      setCarNo('')
+      setCarOther(false)
+    } else if (nextKind === 'vehicle') {
+      setDriverId(null)
+    }
+  }
 
   async function submit() {
     setError(null)
     if (!name.trim()) return setError('Give this recurring expense a name, e.g. “Driver salary — Ravi”')
     if (!categoryId) return setError('Choose an expense category')
     if (!nextDueDate) return setError('Next due date is required')
+    if (showCar && carOther && !carNo.trim()) return setError('Type the vehicle number or choose one from the list')
     if (frequency === 'custom_months' && (!Number.isFinite(intervalMonths) || intervalMonths < 1 || intervalMonths > 120)) {
       return setError('Enter a repeat interval between 1 and 120 months')
     }
@@ -61,8 +85,8 @@ export function RecurringModal({
       name: name.trim(),
       categoryId,
       amountPaise: amountPaise ?? 0,
-      carNo: carNo.trim(),
-      driverId,
+      carNo: showCar ? carNo.trim() : '',
+      driverId: showDriver ? driverId : null,
       payee: payee.trim(),
       notes: notes.trim(),
       frequency,
@@ -117,7 +141,7 @@ export function RecurringModal({
           <label>
             Category<span className="req">*</span>
           </label>
-          <select value={categoryId} onChange={(e) => setCategoryId(Number(e.target.value))}>
+          <select value={categoryId} onChange={(e) => handleCategoryChange(Number(e.target.value))}>
             {categoryOptions.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -127,33 +151,60 @@ export function RecurringModal({
           </select>
         </div>
         <MoneyField label="Usual amount" valuePaise={amountPaise} onChange={setAmountPaise} hint="Optional — leave blank if it changes each time." />
-        <div className="field">
-          <label>Car number</label>
-          <input
-            type="text"
-            value={carNo}
-            list="recurring-car-suggestions"
-            placeholder="Optional"
-            onChange={(e) => setCarNo(e.target.value.toUpperCase())}
-          />
-          <datalist id="recurring-car-suggestions">
-            {carSuggestions.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </div>
-        <div className="field">
-          <label>Driver</label>
-          <select value={driverId ?? ''} onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">No driver</option>
-            {drivers.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-                {d.active ? '' : ' (archived)'}
-              </option>
-            ))}
-          </select>
-        </div>
+        {showCar && (
+          <div className="field">
+            <label>Vehicle number</label>
+            <select
+              value={carOther ? '__other' : carNo}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === '__other') {
+                  setCarOther(true)
+                  setCarNo('')
+                } else {
+                  setCarOther(false)
+                  setCarNo(value)
+                }
+              }}
+            >
+              <option value="">Select vehicle</option>
+              {carSuggestions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              <option value="__other">Other vehicle number…</option>
+            </select>
+            {carOther && (
+              <input
+                type="text"
+                value={carNo}
+                autoFocus
+                placeholder="Type vehicle number e.g. TN09CJ7557"
+                style={{ marginTop: 8 }}
+                onChange={(e) => setCarNo(e.target.value.toUpperCase())}
+              />
+            )}
+            {carSuggestions.length === 0 && !carOther && (
+              <div className="hint">No vehicle numbers yet — choose “Other vehicle number…” and type one.</div>
+            )}
+          </div>
+        )}
+        {showDriver && (
+          <div className="field">
+            <label>Driver</label>
+            <select value={driverId ?? ''} onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">No driver</option>
+              {drivers.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                  {d.active ? '' : ' (archived)'}
+                </option>
+              ))}
+            </select>
+            {drivers.length === 0 && <div className="hint">No drivers yet — add one in Expenses → Driver advances.</div>}
+          </div>
+        )}
         <div className="field">
           <label>Paid to / payee</label>
           <input type="text" value={payee} placeholder="Optional" onChange={(e) => setPayee(e.target.value)} />

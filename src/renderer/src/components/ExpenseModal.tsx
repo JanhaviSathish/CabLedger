@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { HandCoins } from 'lucide-react'
+import { expenseCategoryKind } from '@shared/categories'
 import { PAYMENT_METHODS, type Driver, type Expense, type ExpenseCategory, type ExpenseInput, type ExpenseMethod } from '@shared/types'
 import { formatRupees } from '@shared/money'
 import { api, errMessage, unwrap } from '../lib/api'
@@ -41,7 +42,9 @@ export function ExpenseModal({
   const [payee, setPayee] = useState(expense?.payee ?? prefill?.payee ?? '')
   const [description, setDescription] = useState(expense?.description ?? prefill?.description ?? prefill?.templateName ?? '')
   const [method, setMethod] = useState<ExpenseMethod>(expense?.method ?? prefill?.method ?? 'cash')
-  const [carNo, setCarNo] = useState(expense?.carNo ?? prefill?.carNo ?? '')
+  const initialCarNo = expense?.carNo ?? prefill?.carNo ?? ''
+  const [carNo, setCarNo] = useState(initialCarNo)
+  const [carOther, setCarOther] = useState(() => Boolean(initialCarNo && !carSuggestions.includes(initialCarNo)))
   const [driverId, setDriverId] = useState<number | null>(expense?.driverId ?? prefill?.driverId ?? null)
   const [status, setStatus] = useState<'paid' | 'unpaid'>(expense?.status ?? prefill?.status ?? 'paid')
   const [paidDate, setPaidDate] = useState(expense?.paidDate ?? prefill?.paidDate ?? today)
@@ -52,10 +55,34 @@ export function ExpenseModal({
   const [releasing, setReleasing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const selectedCategory = categories.find((c) => c.id === categoryId)
+  const kind = expenseCategoryKind(selectedCategory?.name ?? '')
+  // Vehicle expenses (fuel, maintenance, insurance…) ask for the vehicle only; driver expenses (salary, batta, accommodation) ask for the driver only.
+  const driverLockedByAdvance = Boolean(expense && expense.advancePaise > 0)
+  const showCar = kind !== 'driver'
+  const showDriver = kind !== 'vehicle' || driverLockedByAdvance
+
+  useEffect(() => {
+    if (!carOther && carNo && !carSuggestions.includes(carNo)) setCarOther(true)
+  }, [carOther, carNo, carSuggestions])
+
+  function handleCategoryChange(nextId: number) {
+    setCategoryId(nextId)
+    setError(null)
+    const nextKind = expenseCategoryKind(categories.find((c) => c.id === nextId)?.name ?? '')
+    if (nextKind === 'driver') {
+      setCarNo('')
+      setCarOther(false)
+    } else if (nextKind === 'vehicle' && !driverLockedByAdvance) {
+      setDriverId(null)
+      setUseAdvance(false)
+    }
+  }
+
   const selectedDriver = useMemo(() => drivers.find((d) => d.id === driverId) ?? null, [drivers, driverId])
   const advanceLocked = Boolean(expense && expense.advancePaise > 0)
   const advanceAvailable = selectedDriver?.outstandingPaise ?? 0
-  const canUseAdvance = !editing && status === 'paid' && Boolean(driverId) && advanceAvailable > 0
+  const canUseAdvance = !editing && status === 'paid' && showDriver && Boolean(driverId) && advanceAvailable > 0
   const amount = amountPaise ?? 0
   const advanceCover = useAdvance && canUseAdvance ? Math.min(amount, advanceAvailable) : 0
   const cashPortion = Math.max(0, amount - advanceCover)
@@ -102,6 +129,7 @@ export function ExpenseModal({
       if (Number.isNaN(Date.parse(dueDate))) return setError('Due date is invalid')
     }
     if (useAdvance && canUseAdvance && !driverId) return setError('Choose a driver before using their advance')
+    if (showCar && carOther && !carNo.trim()) return setError('Type the vehicle number or choose one from the list')
     const useAdvanceNow = !editing && status === 'paid' && useAdvance && canUseAdvance
     let submitMethod: ExpenseMethod
     if (status === 'unpaid') submitMethod = method === 'advance' ? 'cash' : method
@@ -118,8 +146,8 @@ export function ExpenseModal({
       payee: payee.trim(),
       description: description.trim(),
       method: submitMethod,
-      carNo: carNo.trim(),
-      driverId,
+      carNo: showCar ? carNo.trim() : '',
+      driverId: showDriver ? driverId : null,
       status,
       paidDate: status === 'paid' ? paidDate : null,
       dueDate: status === 'unpaid' ? dueDate || null : null,
@@ -180,7 +208,7 @@ export function ExpenseModal({
           <label>
             Category<span className="req">*</span>
           </label>
-          <select value={categoryId} onChange={(e) => setCategoryId(Number(e.target.value))}>
+          <select value={categoryId} onChange={(e) => handleCategoryChange(Number(e.target.value))}>
             {categoryOptions.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -195,7 +223,9 @@ export function ExpenseModal({
           <input
             type="text"
             value={payee}
-            placeholder="e.g. IOC petrol pump, Ravi (driver)"
+            placeholder={
+              kind === 'driver' ? 'e.g. Ravi (driver)' : kind === 'vehicle' ? 'e.g. IOC petrol pump, mechanic' : 'e.g. IOC petrol pump, Ravi (driver)'
+            }
             onChange={(e) => setPayee(e.target.value)}
           />
         </div>
@@ -204,46 +234,88 @@ export function ExpenseModal({
           <input
             type="text"
             value={description}
-            placeholder="e.g. Fuel fill — Chennai to Tirupati"
+            placeholder={
+              kind === 'driver'
+                ? 'e.g. Salary for December, batta for Tirupati trip'
+                : kind === 'vehicle'
+                  ? 'e.g. Fuel fill — Chennai to Tirupati, brake pads'
+                  : 'What was this expense for?'
+            }
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
-        <div className="field">
-          <label>Car number</label>
-          <input
-            type="text"
-            value={carNo}
-            list="expense-car-suggestions"
-            placeholder="e.g. TN09CJ7557"
-            onChange={(e) => setCarNo(e.target.value.toUpperCase())}
-          />
-          <datalist id="expense-car-suggestions">
-            {carSuggestions.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </div>
-        <div className="field">
-          <label>Driver</label>
-          <select
-            value={driverId ?? ''}
-            disabled={advanceLocked}
-            onChange={(e) => {
-              setDriverId(e.target.value ? Number(e.target.value) : null)
-              setUseAdvance(false)
-            }}
-          >
-            <option value="">No driver</option>
-            {driverOptions.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-                {d.outstandingPaise > 0 ? ` · ${formatRupees(d.outstandingPaise)} advance` : ''}
-                {d.active ? '' : ' (archived)'}
-              </option>
-            ))}
-          </select>
-          {advanceLocked && <div className="hint">Release the advance below before changing the driver.</div>}
-        </div>
+        {showCar && (
+          <div className="field">
+            <label>Vehicle number</label>
+            <select
+              value={carOther ? '__other' : carNo}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === '__other') {
+                  setCarOther(true)
+                  setCarNo('')
+                } else {
+                  setCarOther(false)
+                  setCarNo(value)
+                }
+              }}
+            >
+              <option value="">Select vehicle</option>
+              {carSuggestions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              <option value="__other">Other vehicle number…</option>
+            </select>
+            {carOther && (
+              <input
+                type="text"
+                value={carNo}
+                autoFocus
+                placeholder="Type vehicle number e.g. TN09CJ7557"
+                style={{ marginTop: 8 }}
+                onChange={(e) => setCarNo(e.target.value.toUpperCase())}
+              />
+            )}
+            {carSuggestions.length === 0 && !carOther && (
+              <div className="hint">No vehicle numbers yet — choose “Other vehicle number…” and type one.</div>
+            )}
+          </div>
+        )}
+        {showDriver && (
+          <div className="field">
+            <label>Driver</label>
+            <select
+              value={driverId ?? ''}
+              disabled={advanceLocked}
+              onChange={(e) => {
+                setDriverId(e.target.value ? Number(e.target.value) : null)
+                setUseAdvance(false)
+              }}
+            >
+              <option value="">No driver</option>
+              {driverOptions.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                  {d.outstandingPaise > 0 ? ` · ${formatRupees(d.outstandingPaise)} advance` : ''}
+                  {d.active ? '' : ' (archived)'}
+                </option>
+              ))}
+            </select>
+            {driverOptions.length === 0 && (
+              <div className="hint">No drivers yet — add one in Expenses → Driver advances.</div>
+            )}
+            {advanceLocked && <div className="hint">Release the advance below before changing the driver.</div>}
+          </div>
+        )}
+      </div>
+      <div className="hint">
+        {kind === 'vehicle'
+          ? 'Fuel, maintenance and other vehicle costs ask for the vehicle number only.'
+          : kind === 'driver'
+            ? 'Driver costs (salary, batta, accommodation) ask for the driver only — you can pay them from a driver advance.'
+            : 'For other expenses, a vehicle number and driver are optional.'}
       </div>
 
       <div className="form-section-title">Payment</div>

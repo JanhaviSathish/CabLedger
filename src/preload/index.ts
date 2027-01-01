@@ -60,7 +60,8 @@ const api: CabApi = {
     releaseAdvance: (id) => invoke('expenses:releaseAdvance', id),
     summary: (filter) => invoke('expenses:summary', filter),
     categories: () => invoke('expenseCategories:list'),
-    saveCategory: (input) => invoke('expenseCategories:save', input)
+    saveCategory: (input) => invoke('expenseCategories:save', input),
+    vehicles: () => invoke('expenses:vehicles')
   },
   recurring: {
     list: () => invoke('recurring:list'),

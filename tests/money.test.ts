@@ -23,6 +23,7 @@ import {
   listExpenseCategories,
   listExpenses,
   listRecurringTemplates,
+  listVehicleNumbers,
   markExpensePaid,
   recordDriverAdvance,
   releaseAdvanceFromExpense,
@@ -36,6 +37,7 @@ import {
   getExpense,
   getRecurringTemplate
 } from '../src/main/services/expenses'
+import { expenseCategoryKind } from '@shared/categories'
 import { getIncomeSummary, getPnL } from '../src/main/services/finance'
 import { getDashboard } from '../src/main/services/reports'
 
@@ -173,6 +175,55 @@ describe('v1 → v2 migration and seeded categories', () => {
     expect((reopened.prepare('SELECT name FROM clients WHERE id = ?').get(client.id) as { name: string }).name).toBe('Existing Client')
     expect(listExpenseCategories(reopened).map((c) => c.name)).toEqual(DEFAULT_EXPENSE_CATEGORIES)
     expect(listExpenses(reopened)).toEqual([])
+  })
+})
+
+describe('expense field rules by category', () => {
+  it('classifies vehicle, driver and general categories for the form fields', () => {
+    expect(expenseCategoryKind('Fuel')).toBe('vehicle')
+    expect(expenseCategoryKind('Vehicle maintenance')).toBe('vehicle')
+    expect(expenseCategoryKind('Challans & fines')).toBe('vehicle')
+    expect(expenseCategoryKind('Insurance')).toBe('vehicle')
+    expect(expenseCategoryKind('Driver charges')).toBe('driver')
+    expect(expenseCategoryKind('Driver accommodation')).toBe('driver')
+    expect(expenseCategoryKind('Driver salary & batta')).toBe('driver')
+    expect(expenseCategoryKind('Other')).toBe('general')
+    expect(expenseCategoryKind('Office rent')).toBe('general')
+  })
+
+  it('lists vehicle numbers from trips, expenses and recurring templates for the drop-down', () => {
+    const db = freshDb()
+    const { makeBill } = billingSetup(db)
+    expect(listVehicleNumbers(db)).toEqual([])
+    makeBill('2026-11-05', 100000) // trip with TN09CJ7557
+    const fuel = categoryId(db, 'Fuel')
+    saveExpense(db, {
+      expenseDate: '2026-11-06',
+      categoryId: fuel,
+      amountPaise: 1000,
+      payee: '',
+      description: '',
+      method: 'cash',
+      carNo: 'tn01aa0001',
+      driverId: null,
+      status: 'paid',
+      paidDate: '2026-11-06',
+      dueDate: null,
+      notes: ''
+    })
+    saveRecurringTemplate(db, {
+      name: 'Insurance',
+      categoryId: categoryId(db, 'Insurance'),
+      amountPaise: 0,
+      carNo: 'TN22BB2222',
+      driverId: null,
+      payee: '',
+      notes: '',
+      frequency: 'yearly',
+      intervalMonths: 1,
+      nextDueDate: '2027-01-01'
+    })
+    expect(listVehicleNumbers(db)).toEqual(['TN01AA0001', 'TN09CJ7557', 'TN22BB2222'])
   })
 })
 

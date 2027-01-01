@@ -119,6 +119,7 @@ export default function Expenses() {
     () => unwrap(api.advances.list({ driverId: advanceDriverFilter || null })),
     [advanceDriverFilter, dataRevision]
   )
+  const vehiclesState = useAsync<string[]>(() => unwrap(api.expenses.vehicles()), [dataRevision])
 
   const filter: ExpenseFilter = useMemo(
     () => ({
@@ -149,11 +150,12 @@ export default function Expenses() {
   const driverById = useMemo(() => new Map(drivers.map((d) => [d.id, d])), [drivers])
   const carSuggestions = useMemo(() => {
     const set = new Set<string>()
+    for (const v of vehiclesState.data ?? []) if (v) set.add(v)
     for (const v of summary?.byVehicle ?? []) if (v.carNo) set.add(v.carNo)
     for (const t of templates) if (t.carNo) set.add(t.carNo)
     for (const e of expenses) if (e.carNo) set.add(e.carNo)
     return Array.from(set).sort()
-  }, [summary, templates, expenses])
+  }, [vehiclesState.data, summary, templates, expenses])
 
   // Open the prefilled expense form when arriving from a due reminder (?tab=recurring&record=ID).
   useEffect(() => {
@@ -456,9 +458,9 @@ export default function Expenses() {
                   <label>Vehicle</label>
                   <select value={carFilter} onChange={(e) => setCarFilter(e.target.value)}>
                     <option value="">All vehicles</option>
-                    {(summary?.byVehicle ?? []).map((v) => (
-                      <option key={v.carNo || '__none'} value={v.carNo}>
-                        {v.carNo || 'No car number'}
+                    {carSuggestions.map((carNo) => (
+                      <option key={carNo} value={carNo}>
+                        {carNo}
                       </option>
                     ))}
                   </select>
