@@ -44,7 +44,7 @@ The GitHub Actions workflow in `.github/workflows/build.yml` runs the tests, bui
 
 - **Windows:** run `CabLedger-<version>-win-x64.exe` (NSIS installer).
 - **macOS (Apple Silicon):** open `CabLedger-<version>-mac-arm64.dmg` and drag the app to Applications. The build is unsigned, so on first launch right-click → Open.
-- **Linux (x64):** install `CabLedger-<version>-linux-x64.deb` with `sudo apt install ./CabLedger-<version>-linux-x64.deb` (Debian/Ubuntu), or run the `CabLedger-<version>-linux-x64.AppImage` on other distributions.
+- **Linux (x64):** install `CabLedger-<version>-linux-amd64.deb` with `sudo apt install ./CabLedger-<version>-linux-amd64.deb` (Debian/Ubuntu), or run the `CabLedger-<version>-linux-x86_64.AppImage` on other distributions.
 
 The app icon can be supplied in a `build/` folder (`icon.icns`, `icon.ico`, `icon.png`); without it, electron-builder uses the default Electron icon.
 
