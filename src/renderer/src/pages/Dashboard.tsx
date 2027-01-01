@@ -3,12 +3,17 @@ import {
   AlertTriangle,
   ArrowRight,
   Calendar,
+  CalendarClock,
   Car,
+  ChartNoAxesCombined,
   CheckCircle2,
   FileText,
+  HandCoins,
   Plus,
   Receipt,
+  Repeat2,
   Tag,
+  TrendingUp,
   Users,
   Wallet
 } from 'lucide-react'
@@ -140,6 +145,45 @@ export default function Dashboard() {
               <div className="stat-foot">
                 Active receipts dated this month{data.todayTripsCount > 0 ? ` · ${pluralize(data.todayTripsCount, 'trip')} dated today` : ''}
               </div>
+            </div>
+          </div>
+
+          <div className="card money-card mb-20">
+            <div className="card-head">
+              <div>
+                <h2>This month</h2>
+                <div className="sub">Income from issued bills (excluding GST) minus expenses recorded this month</div>
+              </div>
+              <Link to="/pnl" className="btn btn-sm">
+                <ChartNoAxesCombined size={14} /> Profit &amp; loss <ArrowRight size={13} />
+              </Link>
+            </div>
+            <div className="money-grid">
+              <Link to="/income" className="money-tile money-link">
+                <span className="k">
+                  <TrendingUp size={14} /> Income excl. GST
+                </span>
+                <strong>{formatRupees(data.monthIncomePaise)}</strong>
+                <span className="s">Taxable value + round-off of bills issued</span>
+              </Link>
+              <Link to="/expenses" className="money-tile money-link">
+                <span className="k">
+                  <Receipt size={14} /> Expenses
+                </span>
+                <strong>{formatRupees(data.monthExpensesPaise)}</strong>
+                <span className="s">All expenses dated this month, paid or unpaid</span>
+              </Link>
+              <Link to="/pnl" className={`money-tile money-link ${data.monthNetProfitPaise < 0 ? 'loss' : 'profit'}`}>
+                <span className="k">
+                  <ChartNoAxesCombined size={14} /> {data.monthNetProfitPaise < 0 ? 'Net loss' : 'Net profit'}
+                </span>
+                <strong>{formatRupees(data.monthNetProfitPaise)}</strong>
+                <span className="s">
+                  {data.monthIncomePaise > 0
+                    ? `Margin ${((data.monthNetProfitPaise / data.monthIncomePaise) * 100).toFixed(1)}% of income`
+                    : 'No income recorded yet this month'}
+                </span>
+              </Link>
             </div>
           </div>
 
@@ -279,6 +323,105 @@ export default function Dashboard() {
             </div>
 
             <div className="stack">
+              <div className="card">
+                <div className="card-head">
+                  <div>
+                    <h2>Upcoming dues</h2>
+                    <div className="sub">
+                      Unpaid expenses and recurring reminders
+                      {data.overdueDuesCount > 0
+                        ? ` · ${pluralize(data.overdueDuesCount, 'overdue')}`
+                        : data.dueSoonDuesCount > 0
+                          ? ` · ${data.dueSoonDuesCount} due in 7 days`
+                          : ''}
+                    </div>
+                  </div>
+                  <Link to="/expenses" className="btn btn-sm btn-ghost">
+                    View all <ArrowRight size={13} />
+                  </Link>
+                </div>
+                <div className="card-body" style={{ paddingTop: 6, paddingBottom: 10 }}>
+                  {data.dueItems.length === 0 ? (
+                    <div className="muted small" style={{ padding: '12px 0' }}>
+                      Nothing due. Unpaid expenses with due dates and active recurring templates will show up here.
+                    </div>
+                  ) : (
+                    data.dueItems.map((d) => {
+                      const overdue = d.dueState === 'overdue'
+                      const dueSoon = d.dueState === 'due_soon'
+                      const to =
+                        d.kind === 'recurring'
+                          ? `/expenses?tab=recurring&record=${d.id}`
+                          : `/expenses?tab=expenses`
+                      return (
+                        <div className="debtor-row" key={`${d.kind}-${d.id}`}>
+                          <div className="row grow" style={{ minWidth: 0 }}>
+                            <span className={`due-icon ${overdue ? 'red' : dueSoon ? 'amber' : ''}`}>
+                              {d.kind === 'recurring' ? <Repeat2 size={14} /> : <CalendarClock size={14} />}
+                            </span>
+                            <div className="grow">
+                              <Link to={to} className="semibold ink" style={{ textDecoration: 'none' }}>
+                                {d.title}
+                              </Link>
+                              <div className={`cell-sub${overdue ? ' danger-text' : ''}`}>
+                                {d.date
+                                  ? `${overdue ? 'Overdue' : dueSoon ? 'Due soon' : 'Due'} · ${formatDMY(d.date)}`
+                                  : 'No due date'}
+                                {d.sub ? ` · ${d.sub}` : ''}
+                                {d.carNo ? ` · ${d.carNo}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="right">
+                            <div className="semibold nowrap">{d.amountPaise > 0 ? formatRupees(d.amountPaise) : '—'}</div>
+                            {d.kind === 'recurring' && (
+                              <Link to={to} className="small">
+                                Record
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="card-head">
+                  <div>
+                    <h2>Advances with drivers</h2>
+                    <div className="sub">Not an expense until recovered against one</div>
+                  </div>
+                  <Link to="/expenses?tab=advances" className="btn btn-sm btn-ghost">
+                    View <ArrowRight size={13} />
+                  </Link>
+                </div>
+                <div className="card-body">
+                  {data.driverAdvancesOutstandingPaise > 0 ? (
+                    <div className="row-between">
+                      <div className="row" style={{ gap: 10 }}>
+                        <span className="due-icon accent">
+                          <HandCoins size={15} />
+                        </span>
+                        <div>
+                          <div className="small muted">Outstanding with drivers</div>
+                          <strong style={{ fontSize: 19 }}>{formatRupees(data.driverAdvancesOutstandingPaise)}</strong>
+                        </div>
+                      </div>
+                      <Link to="/expenses?tab=advances" className="btn btn-sm">
+                        Open
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="muted small">
+                      No advances outstanding. Give a driver money up front from Expenses → Driver advances and recover it against their
+                      expenses.
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="card">
                 <div className="card-head">
                   <div>

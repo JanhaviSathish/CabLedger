@@ -12,6 +12,9 @@ import BillDetail from './pages/BillDetail'
 import Payments from './pages/Payments'
 import Statements from './pages/Statements'
 import Reports from './pages/Reports'
+import Income from './pages/Income'
+import Expenses from './pages/Expenses'
+import PnL from './pages/PnL'
 import Settings from './pages/Settings'
 import PrintBill from './print/PrintBill'
 import PrintStatement from './print/PrintStatement'
@@ -41,6 +44,9 @@ export default function App() {
                   <Route path="payments" element={<Payments />} />
                   <Route path="statements" element={<Statements />} />
                   <Route path="reports" element={<Reports />} />
+                  <Route path="income" element={<Income />} />
+                  <Route path="expenses" element={<Expenses />} />
+                  <Route path="pnl" element={<PnL />} />
                   <Route path="settings" element={<Settings />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>

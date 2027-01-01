@@ -1,5 +1,11 @@
 import Database from 'better-sqlite3'
-import { DEFAULT_CAB_TYPES, DEFAULT_SETTINGS, DEFAULT_STARTING_BILL_NUMBER, DEFAULT_TRIP_TYPES } from '@shared/defaults'
+import {
+  DEFAULT_CAB_TYPES,
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_SETTINGS,
+  DEFAULT_STARTING_BILL_NUMBER,
+  DEFAULT_TRIP_TYPES
+} from '@shared/defaults'
 import { financialYear, nowStamp, todayISO } from '@shared/date'
 import { createDefaultTemplate } from '@shared/template'
 
@@ -217,6 +223,86 @@ CREATE TABLE IF NOT EXISTS printer_profiles (
 );
 `
 
+const SCHEMA_V2 = `
+CREATE TABLE IF NOT EXISTS expense_categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS drivers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recurring_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  amount_paise INTEGER NOT NULL DEFAULT 0,
+  car_no TEXT NOT NULL DEFAULT '',
+  driver_id INTEGER REFERENCES drivers(id) ON DELETE SET NULL,
+  payee TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  frequency TEXT NOT NULL DEFAULT 'monthly',
+  interval_months INTEGER NOT NULL DEFAULT 1,
+  next_due_date TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  last_recorded_date TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recurring_templates_due_idx ON recurring_templates(next_due_date);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  expense_date TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  payee TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  method TEXT NOT NULL DEFAULT 'cash',
+  car_no TEXT NOT NULL DEFAULT '',
+  driver_id INTEGER REFERENCES drivers(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('paid','unpaid')),
+  paid_date TEXT,
+  due_date TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  template_id INTEGER REFERENCES recurring_templates(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS expenses_date_idx ON expenses(expense_date);
+CREATE INDEX IF NOT EXISTS expenses_category_idx ON expenses(category_id);
+CREATE INDEX IF NOT EXISTS expenses_driver_idx ON expenses(driver_id);
+
+CREATE TABLE IF NOT EXISTS driver_advances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  driver_id INTEGER NOT NULL REFERENCES drivers(id),
+  advance_date TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  method TEXT NOT NULL DEFAULT 'cash',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS driver_advances_driver_idx ON driver_advances(driver_id);
+
+CREATE TABLE IF NOT EXISTS driver_advance_adjustments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  advance_id INTEGER NOT NULL REFERENCES driver_advances(id) ON DELETE CASCADE,
+  expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS driver_advance_adjustments_expense_idx ON driver_advance_adjustments(expense_id);
+CREATE INDEX IF NOT EXISTS driver_advance_adjustments_advance_idx ON driver_advance_adjustments(advance_id);
+`
+
 export interface OpenDatabaseOptions {
   seed?: boolean
 }
@@ -239,6 +325,21 @@ export function migrate(db: DB, seed: boolean): void {
     db.pragma('user_version = 1')
     if (seed) seedDatabase(db)
   }
+  if (version < 2) {
+    // Additive only: existing clients, trips, bills, payments and settings are untouched.
+    db.exec(SCHEMA_V2)
+    seedExpenseCategories(db)
+    db.pragma('user_version = 2')
+  }
+}
+
+/** Seed the default expense categories if the table has none. Safe to call on every start. */
+export function seedExpenseCategories(db: DB): void {
+  const count = (db.prepare('SELECT COUNT(*) AS c FROM expense_categories').get() as { c: number }).c
+  if (count > 0) return
+  const now = nowStamp()
+  const ins = db.prepare('INSERT OR IGNORE INTO expense_categories (name, sort_order, active, created_at) VALUES (?, ?, 1, ?)')
+  DEFAULT_EXPENSE_CATEGORIES.forEach((name, i) => ins.run(name, i, now))
 }
 
 export function seedDatabase(db: DB): void {

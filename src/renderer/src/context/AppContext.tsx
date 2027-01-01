@@ -31,7 +31,9 @@ interface AppContextValue {
   profiles: PrinterProfile[]
   cabTypes: CabType[]
   tripTypes: TripType[]
+  dataRevision: number
   refresh: () => Promise<void>
+  markChanged: () => void
   reloadTemplate: () => Promise<void>
   reloadProfiles: () => Promise<void>
   toast: ToastApi
@@ -48,6 +50,7 @@ export function useApp(): AppContextValue {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [boot, setBoot] = useState<BootstrapData | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
+  const [dataRevision, setDataRevision] = useState(0)
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const nextToastId = useRef(1)
   const timers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
@@ -97,6 +100,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [refresh])
 
+  const markChanged = useCallback(() => {
+    setDataRevision((n) => n + 1)
+  }, [])
+
   const reloadTemplate = useCallback(async () => {
     const layout = await unwrap(api.template.get())
     setBoot((prev) => (prev ? { ...prev, template: layout } : prev))
@@ -141,7 +148,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     profiles: boot.profiles,
     cabTypes: boot.cabTypes,
     tripTypes: boot.tripTypes,
+    dataRevision,
     refresh,
+    markChanged,
     reloadTemplate,
     reloadProfiles,
     toast

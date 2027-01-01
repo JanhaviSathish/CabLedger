@@ -50,6 +50,39 @@ const api: CabApi = {
   reports: {
     get: (input) => invoke('reports:get', input)
   },
+  expenses: {
+    list: (filter) => invoke('expenses:list', filter ?? {}),
+    get: (id) => invoke('expenses:get', id),
+    save: (input) => invoke('expenses:save', input),
+    delete: (id) => invoke('expenses:delete', id),
+    markPaid: (input) => invoke('expenses:markPaid', input),
+    applyAdvance: (id) => invoke('expenses:applyAdvance', id),
+    releaseAdvance: (id) => invoke('expenses:releaseAdvance', id),
+    summary: (filter) => invoke('expenses:summary', filter),
+    categories: () => invoke('expenseCategories:list'),
+    saveCategory: (input) => invoke('expenseCategories:save', input)
+  },
+  recurring: {
+    list: () => invoke('recurring:list'),
+    save: (input) => invoke('recurring:save', input),
+    skip: (id) => invoke('recurring:skip', id),
+    setActive: (id, active) => invoke('recurring:setActive', id, active),
+    delete: (id) => invoke('recurring:delete', id)
+  },
+  drivers: {
+    list: () => invoke('drivers:list'),
+    save: (input) => invoke('drivers:save', input)
+  },
+  advances: {
+    list: (filter) => invoke('advances:list', filter ?? {}),
+    record: (input) => invoke('advances:record', input),
+    delete: (id) => invoke('advances:delete', id)
+  },
+  finance: {
+    income: (input) => invoke('finance:income', input),
+    pnl: (input) => invoke('finance:pnl', input),
+    dueBadge: () => invoke('finance:dueBadge')
+  },
   settings: {
     save: (input) => invoke('settings:save', input),
     sequences: () => invoke('settings:sequences'),

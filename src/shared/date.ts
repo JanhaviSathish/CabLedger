@@ -85,3 +85,18 @@ export function startOfMonth(iso: string): string {
 export function nowStamp(): string {
   return new Date().toISOString()
 }
+
+/** Add calendar months to an ISO date, clamping the day to the end of the target month (31 Jan + 1 -> 28/29 Feb). */
+export function addMonthsClamped(iso: string, months: number): string {
+  const [y, m, d] = parts(iso)
+  const total = y * 12 + (m - 1) + months
+  const ny = Math.floor(total / 12)
+  const nm = ((total % 12) + 12) % 12
+  const last = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate()
+  return `${ny}-${pad2(nm + 1)}-${pad2(Math.min(d, last))}`
+}
+
+/** The YYYY-MM key of the following month. */
+export function nextMonthKey(month: string): string {
+  return addMonthsClamped(`${month}-01`, 1).slice(0, 7)
+}

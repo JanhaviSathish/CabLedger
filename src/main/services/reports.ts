@@ -1,4 +1,4 @@
-import { diffDays, formatDMY, isISODate, nowStamp, startOfMonth, todayISO } from '@shared/date'
+import { diffDays, formatDMY, isISODate, monthRange, nowStamp, startOfMonth, todayISO } from '@shared/date'
 import { formatRupees } from '@shared/money'
 import type {
   AgingRow,
@@ -14,6 +14,8 @@ import type { DB } from '../db'
 import { listAudit } from './audit'
 import { listBills } from './bills'
 import { getClient, listClients } from './clients'
+import { listDueItems } from './expenses'
+import { getPnL } from './finance'
 import { listPayments } from './payments'
 
 function monthBounds(iso: string): { from: string; next: string } {
@@ -70,6 +72,9 @@ export function getDashboard(db: DB): DashboardData {
       .prepare("SELECT COALESCE(SUM(amount_paise), 0) AS v FROM payments WHERE status = 'active' AND payment_date >= ? AND payment_date < ?")
       .get(monthFrom, monthNext) as { v: number }
   ).v
+  const thisMonth = monthRange(today.slice(0, 7))
+  const monthPnl = getPnL(db, thisMonth.from, thisMonth.to)
+  const dues = listDueItems(db, today)
 
   const topDebtors = activeClients
     .filter((c) => (c.balancePaise ?? 0) > 0)
@@ -93,6 +98,13 @@ export function getDashboard(db: DB): DashboardData {
     todayTripsCount,
     monthBilledPaise,
     monthCollectedPaise,
+    monthIncomePaise: monthPnl.income.totalIncomePaise,
+    monthExpensesPaise: monthPnl.expenses.totalPaise,
+    monthNetProfitPaise: monthPnl.netProfitPaise,
+    driverAdvancesOutstandingPaise: monthPnl.memo.driverAdvancesOutstandingPaise,
+    dueItems: dues.items.slice(0, 6),
+    overdueDuesCount: dues.overdueCount,
+    dueSoonDuesCount: dues.dueSoonCount,
     recentBills: listBills(db, { limit: 6 }),
     recentPayments: listPayments(db, { limit: 6 }),
     recentActivity: listAudit(db, 12),

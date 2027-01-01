@@ -123,7 +123,8 @@ app.on('second-instance', () => {
 })
 
 app.whenReady().then(async () => {
-  const userData = join(app.getPath('appData'), 'CabLedger')
+  // CABLEDGER_USER_DATA lets a developer or test run use an isolated copy of the data folder.
+  const userData = process.env.CABLEDGER_USER_DATA || join(app.getPath('appData'), 'CabLedger')
   app.setPath('userData', userData)
   const dataDir = join(userData, 'data')
   const backupsDir = join(userData, 'backups')

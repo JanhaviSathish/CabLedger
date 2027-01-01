@@ -37,6 +37,17 @@ export const DEFAULT_TRIP_TYPES = [
   'Hourly'
 ]
 
+/** Seeded expense categories. Parking/tolls and permit/taxes are client-billed trip extras, not business costs. */
+export const DEFAULT_EXPENSE_CATEGORIES = [
+  'Fuel',
+  'Driver charges',
+  'Driver accommodation',
+  'Vehicle maintenance',
+  'Challans & fines',
+  'Insurance',
+  'Other'
+]
+
 /** Last bill in the existing book is 0060/2026-2027, so the app continues from 0061. */
 export const DEFAULT_STARTING_BILL_NUMBER = 61
 

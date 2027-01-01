@@ -2,16 +2,21 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import {
   BarChart3,
   Car,
+  ChartNoAxesCombined,
   FileText,
   LayoutDashboard,
   Plus,
   Receipt,
+  ReceiptText,
   Settings,
   Tag,
+  TrendingUp,
   Users,
   Wallet
 } from 'lucide-react'
+import type { DueBadge } from '@shared/types'
 import { useApp } from '../context/AppContext'
+import { api, unwrap, useAsync } from '../lib/api'
 
 const NAV: { label: string; items: { to: string; label: string; icon: typeof Car }[] }[] = [
   {
@@ -32,6 +37,14 @@ const NAV: { label: string; items: { to: string; label: string; icon: typeof Car
     ]
   },
   {
+    label: 'Money',
+    items: [
+      { to: '/income', label: 'Income', icon: TrendingUp },
+      { to: '/expenses', label: 'Expenses', icon: ReceiptText },
+      { to: '/pnl', label: 'Profit & loss', icon: ChartNoAxesCombined }
+    ]
+  },
+  {
     label: 'Setup',
     items: [
       { to: '/rates', label: 'Rate cards', icon: Tag },
@@ -49,9 +62,12 @@ function isActivePath(pathname: string, to: string): boolean {
 }
 
 export function Shell() {
-  const { boot } = useApp()
+  const { boot, dataRevision } = useApp()
   const { pathname } = useLocation()
   const b = boot.settings.business
+  const badge = useAsync<DueBadge>(() => unwrap(api.finance.dueBadge()), [pathname, dataRevision])
+  const due = badge.data
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -69,6 +85,7 @@ export function Shell() {
               {section.items.map((item) => {
                 const Icon = item.icon
                 const active = isActivePath(pathname, item.to)
+                const showBadge = item.to === '/expenses' && due && due.total > 0
                 return (
                   <Link
                     key={item.to}
@@ -78,6 +95,14 @@ export function Shell() {
                   >
                     <Icon />
                     <span>{item.label}</span>
+                    {showBadge && (
+                      <span
+                        className={`nav-badge${due.overdueCount > 0 ? ' danger' : ''}`}
+                        title={`${due.overdueCount} overdue · ${due.dueSoonCount} due in the next 7 days`}
+                      >
+                        {due.total}
+                      </span>
+                    )}
                   </Link>
                 )
               })}

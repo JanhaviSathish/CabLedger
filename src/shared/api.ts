@@ -12,15 +12,31 @@ import type {
   ClientInput,
   DashboardData,
   DocumentPrintRequest,
+  Driver,
+  DriverAdvance,
+  DriverAdvanceInput,
+  DriverInput,
+  DueBadge,
+  Expense,
+  ExpenseCategory,
+  ExpenseCategoryInput,
+  ExpenseFilter,
+  ExpenseInput,
+  ExpenseSummary,
+  IncomeSummary,
+  MarkExpensePaidInput,
   OpenBill,
   Payment,
   PaymentInput,
+  PnLData,
   PrinterProfile,
   PrinterProfileInput,
   PrintJobResult,
   PrintRequest,
   Rate,
   RateInput,
+  RecurringTemplate,
+  RecurringTemplateInput,
   ReportsData,
   Result,
   Statement,
@@ -79,6 +95,39 @@ export interface CabApi {
   }
   reports: {
     get(input: { from: string; to: string }): R<ReportsData>
+  }
+  expenses: {
+    list(filter?: ExpenseFilter): R<Expense[]>
+    get(id: number): R<Expense>
+    save(input: ExpenseInput): R<Expense>
+    delete(id: number): R<null>
+    markPaid(input: MarkExpensePaidInput): R<Expense>
+    applyAdvance(id: number): R<Expense>
+    releaseAdvance(id: number): R<Expense>
+    summary(filter: { from: string; to: string; categoryId?: number | null; carNo?: string }): R<ExpenseSummary>
+    categories(): R<ExpenseCategory[]>
+    saveCategory(input: ExpenseCategoryInput): R<ExpenseCategory>
+  }
+  recurring: {
+    list(): R<RecurringTemplate[]>
+    save(input: RecurringTemplateInput): R<RecurringTemplate>
+    skip(id: number): R<RecurringTemplate>
+    setActive(id: number, active: boolean): R<RecurringTemplate>
+    delete(id: number): R<null>
+  }
+  drivers: {
+    list(): R<Driver[]>
+    save(input: DriverInput): R<Driver>
+  }
+  advances: {
+    list(filter?: { driverId?: number | null }): R<DriverAdvance[]>
+    record(input: DriverAdvanceInput): R<DriverAdvance>
+    delete(id: number): R<null>
+  }
+  finance: {
+    income(input: { from: string; to: string }): R<IncomeSummary>
+    pnl(input: { from: string; to: string }): R<PnLData>
+    dueBadge(): R<DueBadge>
   }
   settings: {
     save(input: AppSettings): R<AppSettings>

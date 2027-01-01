@@ -12,9 +12,16 @@ import type {
   CalibrationPrintRequest,
   ClientInput,
   DocumentPrintRequest,
+  DriverAdvanceInput,
+  DriverInput,
+  ExpenseCategoryInput,
+  ExpenseFilter,
+  ExpenseInput,
+  MarkExpensePaidInput,
   PrinterProfileInput,
   PrintRequest,
   RateInput,
+  RecurringTemplateInput,
   Result,
   TemplateLayout,
   TripInput
@@ -24,6 +31,30 @@ import { registerPrintHandlers } from './print'
 import { logAudit } from './services/audit'
 import { cancelBill, createBill, getBillDetail, listBills } from './services/bills'
 import { buildClientLines, getClient, listClients, saveClient, setClientActive } from './services/clients'
+import {
+  applyAdvanceToExpense,
+  deleteDriverAdvance,
+  deleteExpense,
+  deleteRecurringTemplate,
+  getDueBadge,
+  getExpense,
+  getExpenseSummary,
+  listDriverAdvances,
+  listDrivers,
+  listExpenseCategories,
+  listExpenses,
+  listRecurringTemplates,
+  markExpensePaid,
+  recordDriverAdvance,
+  releaseAdvanceFromExpense,
+  saveDriver,
+  saveExpense,
+  saveExpenseCategory,
+  saveRecurringTemplate,
+  setRecurringTemplateActive,
+  skipRecurringTemplate
+} from './services/expenses'
+import { getIncomeSummary, getPnL } from './services/finance'
 import { getPayment, getOpenBills, listPayments, recordPayment, voidPayment } from './services/payments'
 import { listRates, deleteRate, saveRate } from './services/rates'
 import { getDashboard, getReports, getStatement } from './services/reports'
@@ -114,6 +145,40 @@ export function registerIpcHandlers(ctx: IpcContext): void {
   handle('payments:get', (id: number) => getPayment(db, id))
   handle('statements:get', (input: { clientId: number; from: string; to: string }) => getStatement(db, input.clientId, input.from, input.to))
   handle('reports:get', (input: { from: string; to: string }) => getReports(db, input.from, input.to))
+
+  // --- Income, expenses & profit/loss ------------------------------------------
+  handle('expenses:list', (filter: ExpenseFilter = {}) => listExpenses(db, filter ?? {}))
+  handle('expenses:get', (id: number) => getExpense(db, id))
+  handle('expenses:save', (input: ExpenseInput) => saveExpense(db, input))
+  handle('expenses:delete', (id: number) => {
+    deleteExpense(db, id)
+    return null
+  })
+  handle('expenses:markPaid', (input: MarkExpensePaidInput) => markExpensePaid(db, input))
+  handle('expenses:applyAdvance', (id: number) => applyAdvanceToExpense(db, id))
+  handle('expenses:releaseAdvance', (id: number) => releaseAdvanceFromExpense(db, id))
+  handle('expenses:summary', (filter: { from: string; to: string; categoryId?: number | null; carNo?: string }) => getExpenseSummary(db, filter))
+  handle('expenseCategories:list', () => listExpenseCategories(db, true))
+  handle('expenseCategories:save', (input: ExpenseCategoryInput) => saveExpenseCategory(db, input))
+  handle('recurring:list', () => listRecurringTemplates(db))
+  handle('recurring:save', (input: RecurringTemplateInput) => saveRecurringTemplate(db, input))
+  handle('recurring:skip', (id: number) => skipRecurringTemplate(db, id))
+  handle('recurring:setActive', (id: number, active: boolean) => setRecurringTemplateActive(db, id, Boolean(active)))
+  handle('recurring:delete', (id: number) => {
+    deleteRecurringTemplate(db, id)
+    return null
+  })
+  handle('drivers:list', () => listDrivers(db))
+  handle('drivers:save', (input: DriverInput) => saveDriver(db, input))
+  handle('advances:list', (filter: { driverId?: number | null } = {}) => listDriverAdvances(db, filter ?? {}))
+  handle('advances:record', (input: DriverAdvanceInput) => recordDriverAdvance(db, input))
+  handle('advances:delete', (id: number) => {
+    deleteDriverAdvance(db, id)
+    return null
+  })
+  handle('finance:income', (input: { from: string; to: string }) => getIncomeSummary(db, input.from, input.to))
+  handle('finance:pnl', (input: { from: string; to: string }) => getPnL(db, input.from, input.to))
+  handle('finance:dueBadge', () => getDueBadge(db))
 
   // --- Settings, template & printer profiles ----------------------------------
   handle('settings:save', (input: AppSettings) => saveSettings(db, input))

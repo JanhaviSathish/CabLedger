@@ -459,10 +459,282 @@ export interface DashboardData {
   todayTripsCount: number
   monthBilledPaise: number
   monthCollectedPaise: number
+  monthIncomePaise: number
+  monthExpensesPaise: number
+  monthNetProfitPaise: number
+  driverAdvancesOutstandingPaise: number
+  dueItems: DueItem[]
+  overdueDuesCount: number
+  dueSoonDuesCount: number
   recentBills: Bill[]
   recentPayments: Payment[]
   recentActivity: AuditEntry[]
   topDebtors: { clientId: number; clientName: string; balancePaise: number; overduePaise: number }[]
+}
+
+/* ------------------------------------------------------------ Income & expenses */
+
+export type ExpenseMethod = PaymentMethod | 'advance'
+export type ExpenseStatus = 'paid' | 'unpaid'
+export type ExpenseDueState = 'paid' | 'overdue' | 'due_soon' | 'upcoming' | 'no_due' | 'paused'
+
+export interface ExpenseCategory {
+  id: number
+  name: string
+  sortOrder: number
+  active: boolean
+  createdAt: string
+}
+
+export interface ExpenseCategoryInput {
+  id?: number
+  name: string
+  active?: boolean
+}
+
+export interface Expense {
+  id: number
+  expenseDate: string
+  categoryId: number
+  categoryName: string
+  amountPaise: number
+  payee: string
+  description: string
+  method: ExpenseMethod
+  carNo: string
+  driverId: number | null
+  driverName: string | null
+  status: ExpenseStatus
+  paidDate: string | null
+  dueDate: string | null
+  notes: string
+  templateId: number | null
+  advancePaise: number
+  cashPaise: number
+  dueState: ExpenseDueState
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ExpenseInput {
+  id?: number
+  expenseDate: string
+  categoryId: number
+  amountPaise: number
+  payee: string
+  description: string
+  method: ExpenseMethod
+  carNo: string
+  driverId: number | null
+  status: ExpenseStatus
+  paidDate: string | null
+  dueDate: string | null
+  notes: string
+  useAdvance?: boolean
+  templateId?: number | null
+}
+
+export type ExpenseListStatus = 'all' | 'paid' | 'unpaid' | 'overdue' | 'due_soon'
+
+export interface ExpenseFilter {
+  from?: string
+  to?: string
+  categoryId?: number | null
+  carNo?: string
+  driverId?: number | null
+  status?: ExpenseListStatus
+  search?: string
+}
+
+export interface ExpenseSummary {
+  from: string
+  to: string
+  count: number
+  totalPaise: number
+  paidPaise: number
+  unpaidPaise: number
+  overduePaise: number
+  dueSoonPaise: number
+  byVehicle: { carNo: string; amountPaise: number; count: number }[]
+}
+
+export interface MarkExpensePaidInput {
+  id: number
+  paidDate: string
+  method: PaymentMethod
+}
+
+export type RecurringFrequency = 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom_months'
+
+export interface RecurringTemplate {
+  id: number
+  name: string
+  categoryId: number
+  categoryName: string
+  amountPaise: number
+  carNo: string
+  driverId: number | null
+  driverName: string | null
+  payee: string
+  notes: string
+  frequency: RecurringFrequency
+  intervalMonths: number
+  nextDueDate: string
+  active: boolean
+  lastRecordedDate: string | null
+  dueState: ExpenseDueState
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RecurringTemplateInput {
+  id?: number
+  name: string
+  categoryId: number
+  amountPaise: number
+  carNo: string
+  driverId: number | null
+  payee: string
+  notes: string
+  frequency: RecurringFrequency
+  intervalMonths: number
+  nextDueDate: string
+  active?: boolean
+}
+
+export interface Driver {
+  id: number
+  name: string
+  phone: string
+  active: boolean
+  advancedPaise: number
+  adjustedPaise: number
+  outstandingPaise: number
+  createdAt: string
+}
+
+export interface DriverInput {
+  id?: number
+  name: string
+  phone: string
+  active?: boolean
+}
+
+export interface DriverAdvance {
+  id: number
+  driverId: number
+  driverName: string
+  advanceDate: string
+  amountPaise: number
+  method: PaymentMethod
+  note: string
+  adjustedPaise: number
+  outstandingPaise: number
+  createdAt: string
+}
+
+export interface DriverAdvanceInput {
+  driverId: number
+  advanceDate: string
+  amountPaise: number
+  method: PaymentMethod
+  note: string
+}
+
+export type DueKind = 'expense' | 'recurring'
+
+export interface DueItem {
+  kind: DueKind
+  id: number
+  title: string
+  sub: string
+  categoryName: string
+  carNo: string
+  amountPaise: number
+  date: string | null
+  dueState: ExpenseDueState
+}
+
+export interface DueBadge {
+  overdueCount: number
+  dueSoonCount: number
+  total: number
+}
+
+export interface IncomeBillRow {
+  billId: number
+  billNo: string
+  billDate: string
+  clientId: number
+  clientName: string
+  subtotalPaise: number
+  cgstPaise: number
+  sgstPaise: number
+  roundOffPaise: number
+  netTotalPaise: number
+  paidPaise: number
+  balancePaise: number
+  derivedStatus: BillDerivedStatus
+}
+
+export interface IncomeSummary {
+  from: string
+  to: string
+  bills: IncomeBillRow[]
+  totals: {
+    billsCount: number
+    cancelledCount: number
+    billedExclGstPaise: number
+    cgstPaise: number
+    sgstPaise: number
+    gstPaise: number
+    roundOffPaise: number
+    totalBilledPaise: number
+    receivedInPeriodPaise: number
+    outstandingOnBillsPaise: number
+    outstandingTotalPaise: number
+  }
+  unbilledTripsCount: number
+  unbilledValuePaise: number
+}
+
+export interface PnLCategoryRow {
+  categoryId: number
+  categoryName: string
+  amountPaise: number
+}
+
+export interface PnLMonthRow {
+  month: string
+  incomePaise: number
+  roundOffPaise: number
+  totalIncomePaise: number
+  expensesPaise: number
+  netProfitPaise: number
+}
+
+export interface PnLData {
+  from: string
+  to: string
+  income: {
+    subtotalPaise: number
+    roundOffPaise: number
+    totalIncomePaise: number
+    billsCount: number
+  }
+  expenses: {
+    rows: PnLCategoryRow[]
+    totalPaise: number
+    unpaidPaise: number
+    unpaidCount: number
+  }
+  netProfitPaise: number
+  months: PnLMonthRow[]
+  memo: {
+    gstPaise: number
+    unpaidExpensesPaise: number
+    driverAdvancesOutstandingPaise: number
+  }
 }
 
 export type TemplateAlign = 'left' | 'center' | 'right'

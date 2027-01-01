@@ -30,6 +30,8 @@ export function methodLabel(method: PaymentMethod | string): string {
       return 'Cheque'
     case 'card':
       return 'Card'
+    case 'advance':
+      return 'Driver advance'
     case 'other':
       return 'Other'
     default:
