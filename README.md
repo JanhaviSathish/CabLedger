@@ -40,7 +40,13 @@ npm run dist:win     # Windows NSIS installer
 npm run dist:linux   # Linux AppImage and .deb
 ```
 
-The GitHub Actions workflow in `.github/workflows/build.yml` runs the tests and builds installers for all three platforms when a version tag (`v*`) is pushed or the workflow is started manually. The app icon can be supplied in a `build/` folder (`icon.icns`, `icon.ico`, `icon.png`); without it, electron-builder uses the default Electron icon.
+The GitHub Actions workflow in `.github/workflows/build.yml` runs the tests, builds installers for all three platforms, and publishes them to a permanent **GitHub Release** whenever a version tag (`v*`) is pushed or the workflow is started manually from the Actions tab. Download the installers from the repository's **Releases** page — they do not expire:
+
+- **Windows:** run `CabLedger-<version>-win-x64.exe` (NSIS installer).
+- **macOS (Apple Silicon):** open `CabLedger-<version>-mac-arm64.dmg` and drag the app to Applications. The build is unsigned, so on first launch right-click → Open.
+- **Linux (x64):** install `CabLedger-<version>-linux-x64.deb` with `sudo apt install ./CabLedger-<version>-linux-x64.deb` (Debian/Ubuntu), or run the `CabLedger-<version>-linux-x64.AppImage` on other distributions.
+
+The app icon can be supplied in a `build/` folder (`icon.icns`, `icon.ico`, `icon.png`); without it, electron-builder uses the default Electron icon.
 
 ## First run
 
@@ -76,7 +82,7 @@ All money is handled as integer paise, kilometres as hundredths of a km, and tim
 - Everything is stored locally in one SQLite database; the app works with no internet connection.
 - A daily automatic backup (when enabled) is kept in the `backups` folder inside the data folder, keeping the latest 14 days.
 - **Settings → Backup & data** lets you save a manual backup anywhere, open the data folder, and restore from a backup file. Restore validates the file first, saves a safety copy of the current database, and restarts the app.
-- To move to another computer, install CabLedger there and restore your latest backup file.
+- To move to another computer, install CabLedger there from the **Releases** page and restore your latest backup file (Settings → Backup & data → Restore from backup). The database is not inside the installer, and there is no sync between computers — restoring overwrites the other machine's data.
 
 ## Project structure
 
