@@ -14,7 +14,17 @@ import {
   roundDiv,
   roundToRupee
 } from '@shared/money'
-import { billPageCount, createDefaultTemplate, displayAmountWords, fieldText, paginateRows, resolveFields } from '@shared/template'
+import {
+  billPageCount,
+  createDefaultTemplate,
+  createLegacyDefaultTemplate,
+  displayAmountWords,
+  fieldText,
+  paginateRows,
+  resolveFields,
+  TEMPLATE_VERSION,
+  upgradeTemplate
+} from '@shared/template'
 import { amountInWords, integerToIndianWords } from '@shared/words'
 import type { BillRenderData } from '@shared/types'
 
@@ -219,11 +229,82 @@ describe('bill print template', () => {
     expect(fieldText(f('words'), data, 0, 1)).toBe('(Rs. Three Thousand Nine Hundred One Only )')
   })
 
+  it('keeps client lines on the green dotted rules and right-aligns bill no/date further right', () => {
+    const f = (id: string) => layout.fields.find((x) => x.id === id)!
+    expect(layout.version).toBe(TEMPLATE_VERSION)
+    // The three dotted rules of the "To" box are at y 60.0 / 69.55 / 79.0 mm.
+    expect(f('client1').yMm).toBe(60)
+    expect(f('client2').yMm).toBe(69.55)
+    expect(f('client3').yMm).toBe(79)
+    for (const id of ['client1', 'client2', 'client3']) expect(f(id).align).toBe('center')
+    // Bill No. and Date share one right edge, beyond the sample's typed right edges (169.7 / 160.9).
+    const rightEdge = (id: string) => f(id).xMm + f(id).widthMm
+    expect(f('billNo').align).toBe('right')
+    expect(f('billDate').align).toBe('right')
+    expect(rightEdge('billNo')).toBe(rightEdge('billDate'))
+    expect(rightEdge('billNo')).toBeGreaterThan(170)
+    expect(rightEdge('billNo')).toBeLessThanOrEqual(174)
+  })
+
+  it('places the totals rules, labels and amounts on the measured sample positions', () => {
+    const f = (id: string) => layout.fields.find((x) => x.id === id)!
+    expect(f('ruleSubtotal').yMm).toBeCloseTo(152.75, 2)
+    expect(f('ruleTax').yMm).toBeCloseTo(166.75, 2)
+    expect(f('ruleNet').yMm).toBeCloseTo(173.81, 2)
+    expect(f('ruleNet').ruleStyle).toBe('double')
+    // Rules end where the sample's dashes end; every amount is right-aligned to one edge just past them.
+    const amountRight = f('netAmount').xMm + f('netAmount').widthMm
+    expect(amountRight).toBeCloseTo(169.6, 2)
+    expect(f('ruleSubtotal').xMm + f('ruleSubtotal').widthMm).toBeCloseTo(169.09, 2)
+    expect(f('ruleNet').xMm + f('ruleNet').widthMm).toBeCloseTo(169.54, 2)
+    for (const id of ['subtotal', 'cgstAmount', 'sgstAmount', 'netAmount']) {
+      expect(f(id).align).toBe('right')
+      expect(f(id).xMm + f(id).widthMm).toBeCloseTo(amountRight, 2)
+    }
+    // Table rows end just inside the real green column rules.
+    const colRight = (key: string) => {
+      const c = layout.rows.columns.find((x) => x.key === key)!
+      return c.xMm + c.widthMm
+    }
+    expect(colRight('date')).toBeCloseTo(75.2, 2)
+    expect(colRight('carNo')).toBeCloseTo(105.0, 2)
+    expect(colRight('orderFormNo')).toBeCloseTo(136.9, 2)
+    expect(colRight('amount')).toBeCloseTo(169.6, 2)
+    expect(layout.rows.startBaselineMm).toBeCloseTo(105.15, 2)
+    expect(layout.rows.rowHeightMm).toBeCloseTo(7.12, 2)
+  })
+
+  it('upgrades an untouched v1 template but keeps edited v1 templates and their extras', () => {
+    const legacy = createLegacyDefaultTemplate()
+    const upgraded = upgradeTemplate(legacy)
+    expect(upgraded.version).toBe(TEMPLATE_VERSION)
+    expect(upgraded.fields.find((x) => x.id === 'billNo')!.align).toBe('right')
+    expect(upgraded.fields.find((x) => x.id === 'client1')!.yMm).toBe(60)
+
+    const withScan = { ...legacy, replica: { accent: '#123456' }, referenceImageDataUrl: 'data:image/png;base64,AAAA' }
+    const keptExtras = upgradeTemplate(withScan)
+    expect(keptExtras.version).toBe(TEMPLATE_VERSION)
+    expect(keptExtras.replica.accent).toBe('#123456')
+    expect(keptExtras.referenceImageDataUrl).toBe('data:image/png;base64,AAAA')
+    expect(keptExtras.fields.find((x) => x.id === 'billNo')!.align).toBe('right')
+
+    const edited = createLegacyDefaultTemplate()
+    edited.fields = edited.fields.map((x) => (x.id === 'billNo' ? { ...x, yMm: 62.5 } : x))
+    const keptEdited = upgradeTemplate(edited)
+    expect(keptEdited.version).toBe(TEMPLATE_VERSION)
+    expect(keptEdited.fields.find((x) => x.id === 'billNo')!.yMm).toBe(62.5)
+    expect(keptEdited.fields.find((x) => x.id === 'billNo')!.align).toBe('center')
+
+    const current = createDefaultTemplate()
+    expect(upgradeTemplate(current)).toBe(current)
+  })
+
   it('paginates long bills and only prints totals on the final page', () => {
-    const many = Array.from({ length: 14 }, (_, i) => ({ ...data.rows[0], orderFormNo: `AD0${i}` }))
-    const pages = paginateRows(many, 6)
-    expect(pages.map((p) => p.length)).toEqual([6, 6, 2])
-    expect(billPageCount(14, layout)).toBe(3)
+    const many = Array.from({ length: 15 }, (_, i) => ({ ...data.rows[0], orderFormNo: `AD0${i}` }))
+    const pages = paginateRows(many, layout.rows.maxRows)
+    expect(layout.rows.maxRows).toBe(7)
+    expect(pages.map((p) => p.length)).toEqual([7, 7, 1])
+    expect(billPageCount(15, layout)).toBe(3)
     const first = resolveFields(layout, { ...data, rows: many }, 0, 3)
     expect(first.find((x) => x.field.id === 'netAmount')!.hidden).toBe(true)
     expect(first.find((x) => x.field.id === 'words')!.text).toBe('Continued on page 2 of 3')

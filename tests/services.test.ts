@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createLegacyDefaultTemplate, TEMPLATE_VERSION } from '@shared/template'
 import type { DB } from '../src/main/db'
 import { openDatabase } from '../src/main/db'
 import { buildClientLines, getClient, listClients, saveClient } from '../src/main/services/clients'
 import { listRates, saveRate } from '../src/main/services/rates'
-import { listCabTypes, listTripTypes, setBillSequence } from '../src/main/services/settings'
+import { getTemplate, listCabTypes, listTripTypes, setBillSequence } from '../src/main/services/settings'
 import { deleteTrip, getTrip, listTrips, saveTrip } from '../src/main/services/trips'
 import { cancelBill, createBill, getBillDetail, listBills } from '../src/main/services/bills'
 import { getOpenBills, getPayment, listPayments, planAutoAllocation, recordPayment, voidPayment } from '../src/main/services/payments'
@@ -499,5 +500,37 @@ describe('dashboard and reports', () => {
     expect(clientRow.totalDuePaise).toBe(379600)
     expect(clientRow.ledgerBalancePaise).toBe(379600)
     expect(report.aging.totals.totalDuePaise).toBe(379600)
+  })
+})
+
+describe('template upgrade on read', () => {
+  it('replaces an untouched v1 template once, persists it and audits the upgrade', () => {
+    const upgradeDir = mkdtempSync(join(tmpdir(), 'cabledger-template-'))
+    const upgradeDb = openDatabase(join(upgradeDir, 'test.db'))
+    try {
+      const legacy = createLegacyDefaultTemplate()
+      upgradeDb
+        .prepare('UPDATE print_templates SET layout_json = ? WHERE is_default = 1')
+        .run(JSON.stringify(legacy))
+
+      const first = getTemplate(upgradeDb)
+      expect(first.version).toBe(TEMPLATE_VERSION)
+      expect(first.fields.find((f) => f.id === 'billNo')!.align).toBe('right')
+      expect(first.fields.find((f) => f.id === 'client2')!.yMm).toBe(69.55)
+
+      const stored = upgradeDb.prepare('SELECT layout_json FROM print_templates WHERE is_default = 1').get() as { layout_json: string }
+      expect(JSON.parse(stored.layout_json).version).toBe(TEMPLATE_VERSION)
+
+      const audits = upgradeDb.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'template.upgraded'").get() as { c: number }
+      expect(audits.c).toBe(1)
+
+      // Reading again must not upgrade or audit a second time.
+      getTemplate(upgradeDb)
+      const auditsAgain = upgradeDb.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'template.upgraded'").get() as { c: number }
+      expect(auditsAgain.c).toBe(1)
+    } finally {
+      upgradeDb.close()
+      rmSync(upgradeDir, { recursive: true, force: true })
+    }
   })
 })

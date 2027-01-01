@@ -1,6 +1,6 @@
 import { APP_VERSION, DEFAULT_SETTINGS } from '@shared/defaults'
 import { financialYear, nowStamp, todayISO } from '@shared/date'
-import { clampLayout, createDefaultTemplate } from '@shared/template'
+import { clampLayout, createDefaultTemplate, TEMPLATE_VERSION, upgradeTemplate } from '@shared/template'
 import type {
   AppSettings,
   BillSequence,
@@ -68,19 +68,35 @@ export function saveSettings(db: DB, input: AppSettings): AppSettings {
 }
 
 export function getTemplate(db: DB): TemplateLayout {
-  const row = db.prepare('SELECT layout_json FROM print_templates WHERE is_default = 1 ORDER BY id LIMIT 1').get() as
-    | { layout_json: string }
+  const row = db.prepare('SELECT id, layout_json FROM print_templates WHERE is_default = 1 ORDER BY id LIMIT 1').get() as
+    | { id: number; layout_json: string }
     | undefined
   if (!row) {
     const fallback = createDefaultTemplate()
     seedTemplateIfMissing(db, fallback)
     return fallback
   }
+  let parsed: TemplateLayout
   try {
-    return normalizeTemplate(JSON.parse(row.layout_json))
+    parsed = JSON.parse(row.layout_json) as TemplateLayout
   } catch {
     return createDefaultTemplate()
   }
+  const upgraded = upgradeTemplate(parsed)
+  const layout = normalizeTemplate(upgraded)
+  // An untouched template from an older version is replaced by the measured layout and saved,
+  // so the upgrade happens once and is visible in the audit trail.
+  if (upgraded !== parsed) {
+    db.prepare('UPDATE print_templates SET layout_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(layout), nowStamp(), row.id)
+    logAudit(
+      db,
+      'template.upgraded',
+      'template',
+      row.id,
+      `Bill print template brought up to version ${TEMPLATE_VERSION}`
+    )
+  }
+  return layout
 }
 
 function seedTemplateIfMissing(db: DB, layout: TemplateLayout): void {
@@ -145,7 +161,7 @@ export function normalizeTemplate(input: TemplateLayout): TemplateLayout {
     ? input.referenceImageDataUrl
     : null
   return {
-    version: 1,
+    version: TEMPLATE_VERSION,
     pageWidthMm: base.pageWidthMm,
     pageHeightMm: base.pageHeightMm,
     fields,

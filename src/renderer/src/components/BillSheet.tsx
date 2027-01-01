@@ -26,6 +26,13 @@ const MM_TO_PX = 96 / 25.4
 /** Courier Prime is monospaced with a 0.6em advance width. */
 const COURIER_ADVANCE = 0.6
 
+/** Rule strokes measured from the sample bill: 9 short dashes over the totals column. */
+const RULE_STROKE_MM = 0.24
+const SINGLE_DASH = '1.25 0.87'
+const DOUBLE_DASH = '1.7 0.42'
+/** Half the distance between the two dashed rows of the rule under the net amount. */
+const DOUBLE_RULE_HALF_GAP_MM = 0.31
+
 function anchor(align: TemplateAlign): 'start' | 'middle' | 'end' {
   return align === 'left' ? 'start' : align === 'center' ? 'middle' : 'end'
 }
@@ -53,8 +60,9 @@ function ReplicaChrome({ bill, layout }: { bill: BillDetail; layout: TemplateLay
   const t = layout.table
   const W = layout.pageWidthMm
   const H = layout.pageHeightMm
-  const footerTop = t.yMm + t.heightMm + 2.4
-  const footerHeight = Math.max(14, H - footerTop - 4.5)
+  // Footer box sits directly under the table's double bottom rule, as on the printed pad.
+  const footerTop = t.yMm + t.heightMm + 0.3
+  const footerHeight = Math.max(14, H - footerTop - 5.1)
   const headerLabels = ['Particulars', 'Date', 'Car No.', 'Order Form No.', 'Rs.']
   let colX = t.xMm
   const colStarts = t.colWidthsMm.map((w) => {
@@ -62,11 +70,11 @@ function ReplicaChrome({ bill, layout }: { bill: BillDetail; layout: TemplateLay
     colX += w
     return start
   })
-  const sigWidth = 43
+  const sigWidth = 35
 
   return (
     <div className="replica-chrome" aria-hidden="true">
-      <div className="rep-header" style={{ left: '13mm', top: '14.2mm', width: '166mm', height: '35mm', borderColor: accent }}>
+      <div className="rep-header" style={{ left: '16.2mm', top: '14.2mm', width: '160.7mm', height: '35.6mm', borderColor: accent }}>
         <div className="rep-logo" style={{ borderColor: accent }}>
           {b.logoDataUrl ? (
             <img src={b.logoDataUrl} alt="" />
@@ -88,24 +96,25 @@ function ReplicaChrome({ bill, layout }: { bill: BillDetail; layout: TemplateLay
           {b.phone && <div className="rep-biz-line rep-biz-bold" style={{ color: accent }}>Phone : {b.phone}</div>}
           {b.email && <div className="rep-biz-line rep-biz-bold" style={{ color: accent }}>E-mail : {b.email}</div>}
         </div>
-        <div className="rep-tax-box" style={{ borderColor: accent, color: accent }}>
+        <div className="rep-tax-box" style={{ borderColor: accent, color: accent, right: '0.6mm', top: '-0.6mm', width: '51.2mm', height: '12.4mm' }}>
           {b.pan && <div>PAN No. : {b.pan}</div>}
           {b.gstin && <div>GST No. : {b.gstin}</div>}
         </div>
       </div>
 
-      {/* Client "To" box */}
-      <div className="rep-client-box" style={{ left: '14mm', top: '50.5mm', width: '116.5mm', height: '30.7mm', borderColor: accent }}>
-        <div className="rep-to" style={{ color: accent, top: '9.1mm', left: '4mm' }}>To</div>
-        <div className="rep-dotted" style={{ borderColor: accent, top: '11.5mm', left: '4mm', right: '3mm' }} />
-        <div className="rep-dotted" style={{ borderColor: accent, top: '30.1mm', left: '4mm', right: '3mm' }} />
+      {/* Client "To" box: its three dotted rules are at y 60.0 / 69.55 / 79.0 mm, x 28.5 → 122.5 mm */}
+      <div className="rep-client-box" style={{ left: '17mm', top: '50.2mm', width: '112mm', height: '31.5mm', borderColor: accent }}>
+        <div className="rep-to" style={{ color: accent, top: '8.7mm', left: '5.9mm' }}>To</div>
+        <div className="rep-dotted" style={{ borderColor: accent, top: '9.8mm', left: '11.5mm', width: '94mm' }} />
+        <div className="rep-dotted" style={{ borderColor: accent, top: '19.35mm', left: '11.5mm', width: '94mm' }} />
+        <div className="rep-dotted" style={{ borderColor: accent, top: '28.8mm', left: '11.5mm', width: '94mm' }} />
       </div>
 
       {/* Bill No / Date box */}
-      <div className="rep-bill-box" style={{ left: '132mm', top: '50.5mm', width: '46.5mm', height: '30.7mm', borderColor: accent }}>
-        <div className="rep-bill-label" style={{ color: accent, top: '3.3mm' }}>Bill No.</div>
-        <div className="rep-bill-divider" style={{ borderColor: accent, top: '14.4mm', left: '0mm', right: '0mm' }} />
-        <div className="rep-bill-label" style={{ color: accent, top: '17.3mm' }}>Date :</div>
+      <div className="rep-bill-box" style={{ left: '130.4mm', top: '50.2mm', width: '45.9mm', height: '31.5mm', borderColor: accent }}>
+        <div className="rep-bill-label" style={{ color: accent, top: '2.05mm' }}>Bill No.</div>
+        <div className="rep-bill-divider" style={{ borderColor: accent, top: '15.9mm', left: '0mm', right: '0mm' }} />
+        <div className="rep-bill-label" style={{ color: accent, top: '17.5mm' }}>Date :</div>
       </div>
 
       {/* Table grid */}
@@ -212,12 +221,28 @@ export function BillSheetPage({ bill, layout, mode, profile, pageIndex, totalPag
     const x1 = field.xMm
     const x2 = field.xMm + field.widthMm
     const y = field.yMm
-    const sw = 0.22
     if (field.ruleStyle === 'double') {
+      // The sample's rule under the net amount is two closely spaced rows of long dashes.
       return (
         <g key={field.id}>
-          <line x1={x1} y1={y - 0.38} x2={x2} y2={y - 0.38} stroke="#000" strokeWidth={sw} />
-          <line x1={x1} y1={y + 0.38} x2={x2} y2={y + 0.38} stroke="#000" strokeWidth={sw} />
+          <line
+            x1={x1}
+            y1={y - DOUBLE_RULE_HALF_GAP_MM}
+            x2={x2}
+            y2={y - DOUBLE_RULE_HALF_GAP_MM}
+            stroke="#000"
+            strokeWidth={RULE_STROKE_MM}
+            strokeDasharray={DOUBLE_DASH}
+          />
+          <line
+            x1={x1}
+            y1={y + DOUBLE_RULE_HALF_GAP_MM}
+            x2={x2}
+            y2={y + DOUBLE_RULE_HALF_GAP_MM}
+            stroke="#000"
+            strokeWidth={RULE_STROKE_MM}
+            strokeDasharray={DOUBLE_DASH}
+          />
         </g>
       )
     }
@@ -229,8 +254,8 @@ export function BillSheetPage({ bill, layout, mode, profile, pageIndex, totalPag
         x2={x2}
         y2={y}
         stroke="#000"
-        strokeWidth={sw}
-        strokeDasharray={ruleBorderStyle(field.ruleStyle) === 'dashed' ? '1.35 0.95' : undefined}
+        strokeWidth={RULE_STROKE_MM}
+        strokeDasharray={ruleBorderStyle(field.ruleStyle) === 'dashed' ? SINGLE_DASH : undefined}
       />
     )
   }

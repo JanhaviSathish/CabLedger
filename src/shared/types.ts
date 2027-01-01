@@ -515,7 +515,7 @@ export interface RowColumn {
 }
 
 export interface TemplateLayout {
-  version: 1
+  version: number
   pageWidthMm: number
   pageHeightMm: number
   fields: TemplateField[]

@@ -11,22 +11,34 @@ import type {
 } from './types'
 
 /**
- * Default overlay template measured for the Vidya Cabs bill book:
- * sheet 192 × 256 mm, table block 157 × 146 mm. Every value is in millimetres
- * from the top-left corner of the sheet. Adjust in Settings → Print & Alignment.
+ * Template version. Version 1 was the first, eyeballed calibration. Version 2 was measured
+ * against a rectified scan of the pre-printed Vidya Cabs bill sheet, with the table block
+ * anchored at (17.5, 83) mm on the 192 × 256 mm sheet:
+ * - the three client lines sit on the three green dotted rules of the "To" box
+ *   (y 60.0 / 69.55 / 79.0 mm), centred on x = 92 mm
+ * - Bill No. and Date share one right edge at x = 172.5 mm (the sample typed them left-aligned
+ *   from x = 139.7 mm; the user asked for both to sit further right, right-aligned)
+ * - the totals dashes (y 152.75 / 166.75 mm) and the double dashed rule (y 173.81 mm) sit where
+ *   the sample's rules are; the amounts are right-aligned at x 169.6 mm so the printed digits end
+ *   where the sample's digits end (x 169.1–169.5 mm)
+ * - table columns end just before the real green column rules: date x 75.2, car 105.0, order form
+ *   136.9, amount 169.6 mm (the sample's digits end at 169.1); first row baseline 105.15 mm,
+ *   row pitch 7.12 mm
  */
-export function createDefaultTemplate(): TemplateLayout {
-  const text = (
-    id: string,
-    label: string,
-    binding: FieldBinding,
-    xMm: number,
-    yMm: number,
-    widthMm: number,
-    align: TemplateField['align'],
-    fontSizePt: number,
-    bold = false
-  ): TemplateField => ({
+export const TEMPLATE_VERSION = 2
+
+function textField(
+  id: string,
+  label: string,
+  binding: FieldBinding,
+  xMm: number,
+  yMm: number,
+  widthMm: number,
+  align: TemplateField['align'],
+  fontSizePt: number,
+  bold = false
+): TemplateField {
+  return {
     id,
     label,
     kind: 'text',
@@ -38,22 +50,97 @@ export function createDefaultTemplate(): TemplateLayout {
     fontSizePt,
     bold,
     printInOverlay: true
-  })
-  const rule = (id: string, label: string, binding: FieldBinding, yMm: number, ruleStyle: 'dashed' | 'solid' | 'double'): TemplateField => ({
+  }
+}
+
+function ruleField(
+  id: string,
+  label: string,
+  binding: FieldBinding,
+  xMm: number,
+  yMm: number,
+  widthMm: number,
+  ruleStyle: 'dashed' | 'solid' | 'double'
+): TemplateField {
+  return {
     id,
     label,
     kind: 'rule',
     binding,
-    xMm: 149.2,
+    xMm,
     yMm,
-    widthMm: 18.8,
+    widthMm,
     align: 'left',
     fontSizePt: 10,
     bold: false,
     printInOverlay: true,
     ruleStyle
-  })
+  }
+}
 
+/**
+ * Default overlay template measured for the Vidya Cabs bill book:
+ * sheet 192 × 256 mm, table block 157 × 146 mm. Every value is in millimetres
+ * from the top-left corner of the sheet. Adjust in Settings → Print & Alignment.
+ */
+export function createDefaultTemplate(): TemplateLayout {
+  const text = textField
+  const rule = ruleField
+  return {
+    version: TEMPLATE_VERSION,
+    pageWidthMm: 192,
+    pageHeightMm: 256,
+    fields: [
+      text('client1', 'Client line 1', 'client.line1', 32, 60.0, 120, 'center', 10.5),
+      text('client2', 'Client line 2', 'client.line2', 32, 69.55, 120, 'center', 10.5),
+      text('client3', 'Client line 3', 'client.line3', 32, 79.0, 120, 'center', 10.5),
+      text('billNo', 'Bill number', 'bill.no', 140.5, 61.4, 32, 'right', 10.5, true),
+      text('billDate', 'Bill date', 'bill.date', 140.5, 76.15, 32, 'right', 10.5),
+      rule('ruleSubtotal', 'Dashes above subtotal', 'rule.subtotal', 150.88, 152.75, 18.21, 'dashed'),
+      text('subtotal', 'Subtotal amount', 'totals.subtotal', 144.3, 157.4, 25.3, 'right', 10.5),
+      text('cgstLabel', 'CGST label', 'totals.cgstLabel', 32.6, 161.7, 80, 'center', 10),
+      text('cgstAmount', 'CGST amount', 'totals.cgst', 144.3, 160.95, 25.3, 'right', 10.5),
+      text('sgstLabel', 'SGST label', 'totals.sgstLabel', 32.75, 165.25, 80, 'center', 10),
+      text('sgstAmount', 'SGST amount', 'totals.sgst', 144.3, 164.35, 25.3, 'right', 10.5),
+      rule('ruleTax', 'Dashes below tax', 'rule.tax', 150.88, 166.75, 18.21, 'dashed'),
+      text('netLabel', 'Net amount label', 'totals.netLabel', 32.4, 171.9, 120, 'center', 10),
+      text('netAmount', 'Net amount', 'totals.net', 144.3, 171.4, 25.3, 'right', 10.5, true),
+      rule('ruleNet', 'Double rule below net', 'rule.net', 150.88, 173.81, 18.66, 'double'),
+      text('words', 'Amount in words', 'totals.words', 24.4, 176.35, 112, 'left', 10.5),
+      text('thanks', 'Thanking you', 'totals.thanks', 24.1, 180.0, 60, 'left', 10),
+      text('pageInfo', 'Page info (multi-page only)', 'page.info', 110, 184.8, 64, 'center', 8.5)
+    ],
+    rows: {
+      startBaselineMm: 105.15,
+      rowHeightMm: 7.12,
+      maxRows: 7,
+      columns: [
+        { key: 'date', label: 'Date', xMm: 48.0, widthMm: 27.2, align: 'right', fontSizePt: 9.8, bold: false },
+        { key: 'carNo', label: 'Car No.', xMm: 76.5, widthMm: 28.5, align: 'right', fontSizePt: 9.8, bold: false },
+        { key: 'orderFormNo', label: 'Order Form No.', xMm: 108.0, widthMm: 28.9, align: 'right', fontSizePt: 9.8, bold: false },
+        { key: 'amount', label: 'Rs.', xMm: 144.3, widthMm: 25.3, align: 'right', fontSizePt: 9.8, bold: false }
+      ]
+    },
+    table: {
+      xMm: 17.5,
+      yMm: 83,
+      widthMm: 157,
+      heightMm: 146,
+      headerHeightMm: 10.5,
+      colWidthsMm: [30.3, 28.0, 31.9, 31.8, 35.0]
+    },
+    replica: {
+      accent: '#0f6b4f'
+    },
+    referenceImageDataUrl: null
+  }
+}
+
+/** The untouched first calibration (version 1), kept only so upgrades can recognise it. */
+export function createLegacyDefaultTemplate(): TemplateLayout {
+  const text = textField
+  const rule = (id: string, label: string, binding: FieldBinding, yMm: number, ruleStyle: 'dashed' | 'solid' | 'double'): TemplateField =>
+    ruleField(id, label, binding, 149.2, yMm, 18.8, ruleStyle)
   return {
     version: 1,
     pageWidthMm: 192,
@@ -101,6 +188,63 @@ export function createDefaultTemplate(): TemplateLayout {
       accent: '#0f6b4f'
     },
     referenceImageDataUrl: null
+  }
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+/** Everything that affects where ink lands (not the accent colour, scan underlay or version). */
+function geometrySignature(layout: TemplateLayout): string {
+  const fields = [...layout.fields]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((f) =>
+      [f.id, f.kind, f.binding, round2(f.xMm), round2(f.yMm), round2(f.widthMm), f.align, round2(f.fontSizePt), Boolean(f.bold), Boolean(f.printInOverlay), f.ruleStyle ?? ''].join(':')
+    )
+  const columns = layout.rows.columns.map((c) =>
+    [c.key, round2(c.xMm), round2(c.widthMm), c.align, round2(c.fontSizePt), Boolean(c.bold)].join(':')
+  )
+  return JSON.stringify({
+    page: [round2(layout.pageWidthMm), round2(layout.pageHeightMm)],
+    fields,
+    rows: [round2(layout.rows.startBaselineMm), round2(layout.rows.rowHeightMm), layout.rows.maxRows, columns],
+    table: [
+      round2(layout.table.xMm),
+      round2(layout.table.yMm),
+      round2(layout.table.widthMm),
+      round2(layout.table.heightMm),
+      round2(layout.table.headerHeightMm),
+      (layout.table.colWidthsMm ?? []).map(round2)
+    ]
+  })
+}
+
+/**
+ * Bring a stored template up to the current version. A template that still carries the
+ * untouched first calibration is replaced by the measured layout (keeping its accent colour
+ * and reference scan); a template someone has already edited is left exactly as it is.
+ */
+export function upgradeTemplate(input: TemplateLayout): TemplateLayout {
+  if (!input || typeof input !== 'object' || !Array.isArray(input.fields)) return createDefaultTemplate()
+  const version = Number(input.version) || 1
+  if (version >= TEMPLATE_VERSION) return input
+  let untouched = false
+  try {
+    untouched = geometrySignature(input) === geometrySignature(createLegacyDefaultTemplate())
+  } catch {
+    untouched = false
+  }
+  if (!untouched) {
+    return { ...input, version: TEMPLATE_VERSION }
+  }
+  const fresh = createDefaultTemplate()
+  return {
+    ...fresh,
+    replica: {
+      accent: /^#[0-9a-fA-F]{6}$/.test(input.replica?.accent ?? '') ? input.replica.accent : fresh.replica.accent
+    },
+    referenceImageDataUrl: typeof input.referenceImageDataUrl === 'string' ? input.referenceImageDataUrl : null
   }
 }
 

@@ -357,9 +357,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); width
 .bill-fields-svg { position: absolute; left: 0; top: 0; overflow: visible; z-index: 5; display: block; }
 .replica-chrome { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .rep-header { position: absolute; border: 0.45mm solid; border-radius: 1mm; background: #fff; }
-.rep-logo { position: absolute; left: 3.2mm; top: 4.4mm; width: 15.5mm; height: 15.5mm; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; }
+.rep-logo { position: absolute; left: 5.2mm; top: 9mm; width: 16mm; height: 16mm; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; }
 .rep-logo img { width: 100%; height: 100%; object-fit: contain; }
-.rep-biz { position: absolute; left: 26mm; top: 1.1mm; right: 48mm; font-family: var(--font-mono); }
+.rep-biz { position: absolute; left: 27.5mm; top: 2.2mm; right: 51.5mm; font-family: var(--font-mono); }
 .rep-biz-name { font-size: 21pt; font-weight: 700; line-height: 1.02; letter-spacing: -0.3pt; margin-bottom: 0.7mm; }
 .rep-biz-tagline { font-size: 8pt; font-style: italic; line-height: 1.35; }
 .rep-biz-line { font-size: 7.7pt; line-height: 1.33; }
