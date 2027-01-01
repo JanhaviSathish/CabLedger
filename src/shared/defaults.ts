@@ -37,6 +37,9 @@ export const DEFAULT_TRIP_TYPES = [
   'Hourly'
 ]
 
+/** Choices for the extra-charge drop-down on a trip (kept as free text in the DB, so older entries stay valid). */
+export const EXTRA_CHARGE_TYPES = ['Permit', 'Parking', 'Toll charges', 'Night halt', 'Driver batta'] as const
+
 /** Seeded expense categories. Parking/tolls and permit/taxes are client-billed trip extras, not business costs. */
 export const DEFAULT_EXPENSE_CATEGORIES = [
   'Fuel',

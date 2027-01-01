@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react'
 import { todayISO } from '@shared/date'
+import { EXTRA_CHARGE_TYPES } from '@shared/defaults'
 import { calculateFare, describeBasis, type FareRateConfig } from '@shared/fare'
 import { formatRupees } from '@shared/money'
 import { pickEffectiveRate } from '@shared/rates'
@@ -12,6 +13,14 @@ import { FormError, KmField, Modal, MoneyField, TimeField } from './ui'
 interface ExtraDraft {
   description: string
   amountPaise: number | null
+  /** True when the charge is not one of the preset types and the description is typed by hand. */
+  custom: boolean
+}
+
+const EXTRA_TYPE_SET = new Set<string>(EXTRA_CHARGE_TYPES)
+
+function extraDraft(description: string, amountPaise: number | null): ExtraDraft {
+  return { description, amountPaise, custom: Boolean(description) && !EXTRA_TYPE_SET.has(description) }
 }
 
 interface FormData {
@@ -49,7 +58,7 @@ export function TripModal({
   const [actualKmX100, setActualKmX100] = useState<number | null>(trip ? trip.actualKmX100 : null)
   const [actualMinutes, setActualMinutes] = useState(trip?.actualMinutes ?? 0)
   const [extras, setExtras] = useState<ExtraDraft[]>(
-    trip ? trip.extras.map((e) => ({ description: e.description, amountPaise: e.amountPaise })) : []
+    trip ? trip.extras.map((e) => extraDraft(e.description, e.amountPaise)) : []
   )
   const [overrideOn, setOverrideOn] = useState(Boolean(trip && trip.overrideFarePaise !== null))
   const [overridePaise, setOverridePaise] = useState<number | null>(trip?.overrideFarePaise ?? null)
@@ -106,7 +115,7 @@ export function TripModal({
   const finalFare = breakdown ? breakdown.farePaise : effectiveOverrideOn ? overridePaise ?? 0 : 0
 
   function addExtra() {
-    setExtras((list) => [...list, { description: '', amountPaise: null }])
+    setExtras((list) => [...list, { description: '', amountPaise: null, custom: false }])
   }
 
   function updateExtra(index: number, patch: Partial<ExtraDraft>) {
@@ -129,8 +138,11 @@ export function TripModal({
     if (actualKmX100 === null && (basis === 'package' || basis === 'per_km')) {
       return setError('Enter the actual kilometres run')
     }
+    if (extras.some((e) => e.description.trim() && !((e.amountPaise ?? 0) > 0))) {
+      return setError('Enter an amount for each extra charge')
+    }
     if (extras.some((e) => (e.amountPaise ?? 0) > 0 && !e.description.trim())) {
-      return setError('Every extra charge with an amount needs a description')
+      return setError('Choose the extra charge type, or describe the other charge')
     }
     if (effectiveOverrideOn) {
       if (overridePaise === null) {
@@ -340,16 +352,37 @@ export function TripModal({
               )}
             </div>
 
-            <div className="form-section-title">Extra charges (tolls, parking, permit…)</div>
+            <div className="form-section-title">Extra charges</div>
             {extras.length === 0 && <div className="snapshot-note mb-8">No extras added.</div>}
             {extras.map((extra, i) => (
               <div className="extra-row" key={i}>
-                <input
-                  type="text"
-                  value={extra.description}
-                  placeholder="Description, e.g. Toll / Parking"
-                  onChange={(e) => updateExtra(i, { description: e.target.value })}
-                />
+                <div className="extra-desc">
+                  <select
+                    value={extra.custom ? '__other' : extra.description}
+                    aria-label="Extra charge type"
+                    onChange={(e) => {
+                      const value = e.target.value
+                      if (value === '__other') updateExtra(i, { custom: true, description: '' })
+                      else updateExtra(i, { custom: false, description: value })
+                    }}
+                  >
+                    <option value="">Select charge</option>
+                    {EXTRA_CHARGE_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                    <option value="__other">Other charge…</option>
+                  </select>
+                  {extra.custom && (
+                    <input
+                      type="text"
+                      value={extra.description}
+                      placeholder="Describe the charge, e.g. Border tax"
+                      onChange={(e) => updateExtra(i, { description: e.target.value })}
+                    />
+                  )}
+                </div>
                 <MoneyField
                   valuePaise={extra.amountPaise ?? 0}
                   onChange={(v) => updateExtra(i, { amountPaise: v })}
